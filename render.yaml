@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: marketarena
+    runtime: docker
+    region: singapore
+    plan: free
+    envVars:
+      - key: PORT
+        value: "3470"
+      - key: MARKETARENA_DB
+        value: /app/data/marketarena.sqlite

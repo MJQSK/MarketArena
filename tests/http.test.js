@@ -1,0 +1,101 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { createAppServer } = require('../server/index');
+
+async function run() {
+  const app = createAppServer({ dbPath: ':memory:', enableNetwork: true });
+  await app.init();
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  const port = app.server.address().port;
+  const base = `http://127.0.0.1:${port}`;
+
+  const req = async (method, urlPath, body, token) => {
+    const resp = await fetch(base + urlPath, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await resp.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = text; }
+    return { status: resp.status, ok: resp.ok, data, headers: resp.headers };
+  };
+
+  try {
+    const health = await req('GET', '/api/health');
+    assert.equal(health.ok, true);
+    assert.equal(health.data.complianceMode, 'school_no_crypto');
+    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    console.log(`  PASS  Health & Security Headers (mode=${health.data.marketMode}, curatedSymbols=${health.data.marketCount})`);
+
+    const mkts = await req('GET', '/api/markets');
+    assert.ok(mkts.data.markets.length >= 20);
+    // Verify ZERO crypto or meme coins in live feed
+    const bad = mkts.data.markets.filter((m) => ['crypto'].includes(m.category) || ['BTC', 'ETH', 'SOL', 'DOGE', 'FARTCOIN', '1000PEPE'].includes(m.ticker));
+    assert.equal(bad.length, 0, `Found banned tickers in live feed: ${bad.map((x) => x.ticker).join(',')}`);
+    // Verify ZERO extreme split anomalies
+    const splitAnom = mkts.data.markets.filter((m) => Math.abs(m.change24hPct) > 40);
+    assert.equal(splitAnom.length, 0, `Split anomaly detected: ${splitAnom.map((x) => x.ticker + ':' + x.change24hPct).join(',')}`);
+    console.log(`  PASS  Live Curated Non-Crypto Feed (${mkts.data.markets.length} vetted symbols, 0 banned, 0 split anomalies)`);
+
+    const candles = await req('GET', '/api/candles?symbol=NVDA&interval=15m');
+    assert.ok(Array.isArray(candles.data.candles) && candles.data.candles.length >= 20);
+    const book = await req('GET', '/api/orderbook?symbol=NVDA');
+    assert.ok(Array.isArray(book.data.bids) && book.data.bids.length > 0);
+    console.log(`  PASS  Candles (${candles.data.candles.length} bars) & Order Book (${book.data.bids.length} levels)`);
+
+    // Check private game isolation
+    const login = await req('POST', '/api/auth/login', { username: 'teacher', password: 'arena2026' });
+    assert.equal(login.ok, true);
+    const privGame = await req('POST', '/api/games', {
+      name: 'Private Class Cup',
+      visibility: 'private',
+      startingCash: 25000,
+      maxLeverage: 3,
+      marginEnabled: true,
+      joinCode: 'PRIV27',
+      allowedCategories: ['stock', 'index'],
+    }, login.data.token);
+    assert.equal(privGame.ok, true);
+
+    const outsider = await req('POST', '/api/auth/register', {
+      username: 'outsider_1', displayName: 'Outsider', password: 'password1',
+    });
+    const blocked = await req('GET', `/api/games/${privGame.data.game.id}/leaderboard`, null, outsider.data.token);
+    assert.equal(blocked.status, 403, 'Non-member must not read private game leaderboard');
+    console.log('  PASS  Private game access control (403 for non-members)');
+
+    // Join & trade & verify CSV + Host delete + PIPL account delete
+    await req('POST', '/api/games/join', { joinCode: 'PRIV27', teamName: 'Alpha' }, outsider.data.token);
+    const ord = await req('POST', `/api/games/${privGame.data.game.id}/orders`, {
+      ticker: 'NVDA', side: 'long', orderType: 'market', marginUsd: 5000, leverage: 3,
+      rationale: 'Live E2E thesis',
+    }, outsider.data.token);
+    assert.equal(ord.ok, true);
+
+    const csv = await req('GET', `/api/games/${privGame.data.game.id}/host/export.csv`, null, login.data.token);
+    assert.ok(String(csv.data).includes('Outsider'));
+
+    const delGame = await req('DELETE', `/api/games/${privGame.data.game.id}/host`, null, login.data.token);
+    assert.equal(delGame.ok, true);
+    const delUser = await req('DELETE', '/api/auth/me', null, outsider.data.token);
+    assert.equal(delUser.ok, true);
+
+    const terms = await req('GET', '/terms.html');
+    const priv = await req('GET', '/privacy.html');
+    assert.ok(String(terms.data).includes('中文合规与教学声明'));
+    assert.ok(String(priv.data).includes('中文隐私与未成年人数据保护声明'));
+    console.log('  PASS  End-to-end trade, CSV export, Host purge, PIPL account delete & bilingual legal pages');
+  } finally {
+    app.server.close();
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

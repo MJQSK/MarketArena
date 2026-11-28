@@ -1,0 +1,17 @@
+{
+  "name": "marketarena",
+  "version": "1.0.0",
+  "description": "MarketArena — 24/7 School & Club Stock Perpetual Trading Simulation Platform",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node tests/engine.test.js",
+    "test:live": "node tests/http.test.js",
+    "build:pages": "rm -rf docs && cp -R public docs"
+  },
+  "license": "MIT"
+}

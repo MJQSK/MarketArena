@@ -3,307 +3,386 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>MarketArena — 24/7 School &amp; Club Trading Simulation Platform</title>
+  <title>MarketArena — 24/7 School &amp; Club Trading Terminal &amp; Competition Platform</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%230b1220'/%3E%3Cpath d='M5 19l5.5-6 4.5 3.5L23 8' stroke='%2300d395' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='23' cy='8' r='2.4' fill='%2350e3c2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand" id="brandHome" title="MarketArena">
+    <!-- ==================== UNIFIED PRO TITLEBAR ==================== -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <button id="btnMobileMarkets" class="icon-pill mobile-markets-btn" title="Toggle Markets Drawer">☰</button>
+        <div class="brand" id="brandHome" title="MarketArena — 24/7 Educational Trading Terminal">
           <svg class="brand-logo" viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="7" fill="#101a2e" stroke="rgba(80,227,194,0.35)" />
+            <rect width="28" height="28" rx="7" fill="#101a2e" stroke="rgba(80,227,194,0.4)" />
             <path d="M5.5 19.5l5.2-5.8 4.4 3.4L22.5 8.5" stroke="#00d395" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
             <circle cx="22.5" cy="8.5" r="2.2" fill="#50e3c2" />
           </svg>
-          <div class="brand-text">
-            <span class="brand-name">MarketArena</span>
-            <span class="brand-sub">24/7 Educational Paper Sim</span>
-          </div>
+          <span class="brand-name">MarketArena</span>
+          <span class="brand-tag">24/7 SIM</span>
         </div>
 
-        <div class="game-selector-wrap">
-          <select id="activeGameSelect" class="game-select" title="Switch active competition"></select>
-          <span id="gameCountdownPill" class="pill pill-muted hidden"></span>
-        </div>
+        <select id="activeGameSelect" class="game-select" title="Switch active competition"></select>
+        <span id="gameCountdownPill" class="status-pill hidden"></span>
       </div>
 
-      <nav class="main-nav" id="mainNav" role="tablist">
-        <button class="nav-tab active" data-tab="portfolio">Portfolio</button>
-        <button class="nav-tab" data-tab="trade">Trade</button>
-        <button class="nav-tab" data-tab="markets">Markets</button>
-        <button class="nav-tab" data-tab="games">Games &amp; Leaderboard</button>
-        <button class="nav-tab hidden" data-tab="host" id="navHostTab">Host Console</button>
-      </nav>
+      <!-- Always-Visible Live Portfolio & Rank Banner (HyperStocks Signature) -->
+      <button id="titlebarPortfolioBanner" class="portfolio-banner" title="Open Portfolio Bento Dashboard (⌘4)">
+        <span class="pb-section">
+          <span class="pb-label">EQUITY</span>
+          <span id="tbEquity" class="pb-val">$100,000.00</span>
+        </span>
+        <span class="pb-sep"></span>
+        <span class="pb-section">
+          <span class="pb-label">RETURN</span>
+          <span id="tbReturn" class="pb-pnl pos-val">+0.00%</span>
+        </span>
+        <span class="pb-sep pb-hide-md"></span>
+        <span class="pb-section pb-hide-md">
+          <span class="pb-label">BUYING POWER</span>
+          <span id="tbBuyingPower" class="pb-val">$100,000</span>
+        </span>
+        <span class="pb-sep"></span>
+        <span class="pb-section">
+          <span class="pb-label">RANK</span>
+          <span id="tbRank" class="pb-val accent-text">#—</span>
+        </span>
+      </button>
 
-      <div class="topbar-right">
-        <div id="feedPill" class="pill pill-live" title="24/7 market data feed status">
-          <span class="dot"></span>
+      <div class="titlebar-right">
+        <div class="segmented" id="mainNav" role="tablist">
+          <button class="seg-btn active" data-tab="trade" title="Pro Trading Terminal (⌘1)">Trade</button>
+          <button class="seg-btn" data-tab="grid" title="2×2 Multi-Chart Grid (⌘2)">2×2</button>
+          <button class="seg-btn" data-tab="insights" title="Live Stock Insights &amp; Valuation (⌘3)">Insights</button>
+          <button class="seg-btn" data-tab="portfolio" title="Portfolio Bento &amp; Journal (⌘4)">Portfolio</button>
+          <button class="seg-btn" data-tab="tools" title="5 Live Trading Calculators (⌘5)">Tools</button>
+          <button class="seg-btn" data-tab="games" title="Competitions &amp; Leaderboard (⌘6)">Leaderboard</button>
+          <button class="seg-btn hidden" data-tab="host" id="navHostTab" title="Teacher / Host Command Center">Host</button>
+        </div>
+
+        <div id="feedPill" class="status-pill" title="24/7 educational market feed status">
+          <span class="status-dot"></span>
           <span id="feedPillText">Connecting…</span>
         </div>
         <button id="btnColorToggle" class="icon-pill" title="Toggle US (Green Up) / Asia (Red Up) market colors">
           <span class="up-c">▲</span><span class="dn-c">▼</span> <span id="colorModeLabel">US</span>
         </button>
-        <button id="btnLegal" class="icon-pill" title="Educational Disclaimer, Compliance &amp; Privacy">Legal</button>
-        <button id="btnSettings" class="icon-pill" title="Server &amp; Sandbox Settings">⚙</button>
-        <button id="btnAuthAction" class="btn btn-primary btn-sm">Sign In</button>
+        <button id="btnLegal" class="icon-pill" title="Educational Disclaimer, China Compliance &amp; Privacy">Legal</button>
+        <button id="btnSettings" class="icon-pill" title="Server, Sandbox &amp; Data Settings">⚙</button>
+        <button id="btnAuthAction" class="btn btn-accent btn-sm">Sign In</button>
       </div>
     </header>
 
-    <!-- Sandbox / Mode Notice Banner (only visible when running statically on GitHub Pages without a server) -->
+    <!-- GitHub Pages Sandbox Notice -->
     <div id="sandboxBanner" class="sandbox-banner hidden">
-      <span><strong>GitHub Pages Sandbox Mode:</strong> Trading live 24/7 prices locally in this browser. Create custom games &amp; test rules freely, or click <strong>⚙</strong> to connect a hosted MarketArena server for live multi-student competitions.</span>
-      <button id="btnBannerCreateGame" class="btn btn-xs btn-accent">+ Create Custom Game</button>
+      <span><strong>GitHub Pages 24/7 Sandbox Mode:</strong> Practicing locally with virtual funds. Create custom competitions freely, or click <strong>⚙</strong> to connect a classroom server for live multiplayer.</span>
+      <button id="btnBannerCreateGame" class="btn btn-xs btn-accent">+ Create Competition</button>
     </div>
 
-    <!-- Main Workspace -->
-    <main class="main-content">
-
-      <!-- ==================== TAB 1: PORTFOLIO ==================== -->
-      <section id="tab-portfolio" class="tab-panel active">
-        <div id="portfolioNoGame" class="empty-hero hidden">
-          <h2>Welcome to MarketArena</h2>
-          <p>Trade 24/7 US &amp; Asian equity perpetuals, global indices, and macro with simulated cash and leverage — even when traditional exchanges are closed.</p>
-          <div class="hero-actions">
-            <button id="btnHeroJoin" class="btn btn-primary">Join a Game with Code</button>
-            <button id="btnHeroCreate" class="btn btn-accent">+ Create a Competition</button>
-          </div>
+    <!-- ==================== PERSISTENT WORKSPACE ==================== -->
+    <div class="workspace">
+      <!-- Left Persistent Watchlist & 24/7 Global Stock Explorer (Always Accessible Across All Stages) -->
+      <aside class="sidebar" id="mainSidebar">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input id="sidebarSearch" type="text" placeholder="Search NVDA, BABA, SP500... ⌘K" autocomplete="off" spellcheck="false" />
+          <button id="btnClearSearch" class="clear-btn hidden" title="Clear">×</button>
         </div>
 
-        <div id="portfolioContent" class="portfolio-layout hidden">
-          <!-- Game Header Bar -->
-          <div class="section-banner">
+        <div class="sidebar-tabs" id="sidebarCatTabs">
+          <button class="stab-btn" data-cat="watchlist" title="Starred Watchlist">★</button>
+          <button class="stab-btn active" data-cat="all">All</button>
+          <button class="stab-btn" data-cat="stock">Stocks</button>
+          <button class="stab-btn" data-cat="asia">Asia</button>
+          <button class="stab-btn" data-cat="index">Index</button>
+          <button class="stab-btn" data-cat="macro">Macro</button>
+        </div>
+
+        <div class="sidebar-filter-row">
+          <span id="sidebarCountMeta" class="muted-xs">0 assets</span>
+          <select id="sidebarSortSelect" class="mini-select" title="Sort markets">
+            <option value="volume">Sort: 24h Vol</option>
+            <option value="change">Sort: 24h %</option>
+            <option value="price">Sort: Price</option>
+            <option value="name">Sort: A–Z</option>
+          </select>
+        </div>
+
+        <div class="market-list-header">
+          <span>ASSET (24/7)</span>
+          <span>PRICE / 24H</span>
+        </div>
+
+        <div id="sidebarMarketList" class="market-list"></div>
+      </aside>
+
+      <!-- ==================== STAGE 1: PRO TRADE TERMINAL ==================== -->
+      <main id="stage-trade" class="stage">
+        <!-- Rich Asset Header -->
+        <section class="asset-header">
+          <div class="asset-identity">
+            <button id="btnStarActive" class="star-lg" title="Star / Watchlist">☆</button>
             <div>
-              <div class="banner-title-row">
-                <h1 id="pfGameTitle">—</h1>
-                <span id="pfGameStatusBadge" class="badge badge-active">ACTIVE</span>
-                <span id="pfJoinCodeBadge" class="badge badge-code" title="Click to copy join code">CODE: —</span>
+              <div class="asset-title-row">
+                <h1 id="trTicker">NVDA</h1>
+                <span id="trCategoryBadge" class="badge">STOCK</span>
+                <button id="btnAlertToggle" class="icon-pill" title="Set Price Alert on This Asset">🔔 <span id="alertCountBadge" class="hidden">0</span></button>
+                <button id="btnQuickInsights" class="btn btn-xs btn-ghost" title="Open Live Stock Insights (⌘3)">Insights</button>
+                <button id="btnQuickTools" class="btn btn-xs btn-ghost" title="Open Risk &amp; Position Calculator (⌘5)">Calc</button>
               </div>
-              <p id="pfGameRuleStrip" class="muted-line">—</p>
-            </div>
-            <div class="banner-actions">
-              <button id="btnResetMyAccount" class="btn btn-danger hidden">Reset My Account</button>
-              <button id="btnGoTrade" class="btn btn-primary">Place a Trade →</button>
-              <button id="btnGoLeaderboard" class="btn btn-ghost">View Leaderboard</button>
+              <div id="trCompany" class="asset-company">NVIDIA Corp. · 24/7 Equity Feed</div>
             </div>
           </div>
 
-          <!-- Investopedia-Style 6-Card KPI Strip -->
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <span class="kpi-label">ACCOUNT VALUE</span>
-              <strong id="kpiEquity" class="kpi-val">$0.00</strong>
-              <span id="kpiEquitySub" class="kpi-sub">Starting: $0.00</span>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">TOTAL RETURN</span>
-              <strong id="kpiReturnPct" class="kpi-val">0.00%</strong>
-              <span id="kpiReturnDollar" class="kpi-sub">$0.00</span>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">AVAILABLE CASH</span>
-              <strong id="kpiCash" class="kpi-val">$0.00</strong>
-              <span id="kpiMarginUsed" class="kpi-sub">Margin in use: $0.00</span>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">BUYING POWER</span>
-              <strong id="kpiBuyingPower" class="kpi-val">$0.00</strong>
-              <span id="kpiMaxLevSub" class="kpi-sub">Max Leverage: 1×</span>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">UNREALIZED P/L</span>
-              <strong id="kpiUnrealized" class="kpi-val">$0.00</strong>
-              <span id="kpiRealized" class="kpi-sub">Realized: $0.00</span>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">CURRENT RANK</span>
-              <strong id="kpiRank" class="kpi-val">#—</strong>
-              <span id="kpiStatsSub" class="kpi-sub">0 trades · Max DD 0%</span>
-            </div>
+          <div class="asset-price-block">
+            <div id="trPrice" class="big-price">—</div>
+            <div id="trChange" class="big-change">—</div>
           </div>
 
-          <!-- Open Positions Table -->
-          <div class="card">
-            <div class="card-header">
-              <h2>Open Perpetual Positions <span id="posCountChip" class="chip">0</span></h2>
-              <div class="card-header-right">
-                <span class="muted-xs">Live 24/7 mark-to-market · Auto SL/TP &amp; Liquidation protected</span>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Asset</th>
-                    <th>Side / Lev</th>
-                    <th class="num">Qty</th>
-                    <th class="num">Entry</th>
-                    <th class="num">Mark (24/7)</th>
-                    <th class="num">Collateral</th>
-                    <th class="num">Unrealized P/L (ROE)</th>
-                    <th class="num">Est. Liq.</th>
-                    <th class="num">SL / TP</th>
-                    <th class="right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="positionsTableBody"></tbody>
-              </table>
-            </div>
+          <div class="asset-metrics">
+            <div class="metric"><span class="metric-label">Oracle</span><span id="trOracle" class="metric-val">—</span></div>
+            <div class="metric"><span class="metric-label">Mark</span><span id="trMark" class="metric-val">—</span></div>
+            <div class="metric"><span class="metric-label">24h Vol</span><span id="trVol" class="metric-val">—</span></div>
+            <div class="metric"><span class="metric-label">Open Int</span><span id="trOI" class="metric-val">—</span></div>
+            <div class="metric"><span class="metric-label">Funding / 1h</span><span id="trFunding" class="metric-val">—</span></div>
+            <div class="metric"><span class="metric-label">Game Max Lev</span><span id="trMaxLev" class="metric-val accent-text">—</span></div>
           </div>
+        </section>
 
-          <!-- Equity Curve + Pending Orders Split -->
-          <div class="split-2">
-            <div class="card">
-              <div class="card-header">
-                <h2>Portfolio Performance vs. Starting Capital</h2>
-                <span id="perfBenchBadge" class="muted-xs">Benchmark: S&amp;P 500</span>
-              </div>
-              <div class="equity-canvas-wrap">
-                <canvas id="equityCurveCanvas"></canvas>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-header">
-                <h2>Open Pending Orders <span id="openOrdersChip" class="chip">0</span></h2>
-                <span class="muted-xs">Limit &amp; Stop orders run 24/7</span>
-              </div>
-              <div class="table-wrap compact">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Asset</th>
-                      <th>Type / Side</th>
-                      <th class="num">Trigger Px</th>
-                      <th class="num">Qty / Lev</th>
-                      <th class="right">Cancel</th>
-                    </tr>
-                  </thead>
-                  <tbody id="openOrdersTableBody"></tbody>
-                </table>
-              </div>
-            </div>
+        <!-- Price Alert Popover -->
+        <div id="alertPopover" class="popover-panel hidden" style="min-width:320px;max-width:360px;">
+          <div class="popover-header">
+            <span><strong>Price Alerts · <span id="alertPopTicker">NVDA</span></strong></span>
+            <button class="close-btn" data-close-pop="alertPopover">×</button>
           </div>
+          <form id="alertForm" style="display:flex;gap:6px;margin-bottom:8px;">
+            <select id="alertDirection" class="mini-select"><option value="above">Crosses Above ▲</option><option value="below">Crosses Below ▼</option></select>
+            <input id="alertPriceInput" type="number" step="any" placeholder="Target $" required style="flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);" />
+            <button type="submit" class="btn btn-xs btn-accent">Add</button>
+          </form>
+          <div id="alertList" class="muted-xs">No alerts set for this asset.</div>
+        </div>
 
-          <!-- Trade History & Rationales -->
-          <div class="card">
-            <div class="card-header">
-              <h2>Trade History &amp; Investment Journal</h2>
-              <span class="muted-xs">Every execution is permanently timestamped</span>
+        <!-- TradingView-Style Chart Controls Toolbar -->
+        <section class="chart-toolbar">
+          <div class="toolbar-group" id="tradeTfButtons">
+            <button class="tf-btn" data-tf="1m">1m</button>
+            <button class="tf-btn" data-tf="5m">5m</button>
+            <button class="tf-btn active" data-tf="15m">15m</button>
+            <button class="tf-btn" data-tf="1h">1h</button>
+            <button class="tf-btn" data-tf="4h">4h</button>
+            <button class="tf-btn" data-tf="1d">1D</button>
+            <button class="tf-btn" data-tf="1w">1W</button>
+          </div>
+          <div class="toolbar-divider"></div>
+          <div class="toolbar-group" id="tradeChartTypeButtons">
+            <button class="pill-btn active" data-ctype="candles">Candles</button>
+            <button class="pill-btn" data-ctype="heikin">Heikin</button>
+            <button class="pill-btn" data-ctype="area">Area</button>
+          </div>
+          <div class="toolbar-divider"></div>
+          <div class="toolbar-group" id="indicatorQuickBar">
+            <button id="btnIndicatorsMenu" class="pill-btn" title="16 Categorized Indicators">ƒx Indicators <span id="indCountBadge" class="fx-count">2</span></button>
+            <button id="btnDrawMenu" class="pill-btn" title="17 Chart Drawing Tools">✎ Draw <span id="drawCountBadge" class="draw-count hidden">0</span></button>
+            <button id="btnCompareMenu" class="pill-btn" title="Compare up to 10 vetted assets on this chart">⇄ Compare <span id="compareCountBadge" class="compare-count hidden">0</span></button>
+            <button class="pill-btn active" data-ind="volume">Vol</button>
+            <button class="pill-btn active" data-ind="ema20">EMA20</button>
+            <button class="pill-btn" data-ind="vwap">VWAP</button>
+            <button class="pill-btn" data-ind="rsi">RSI</button>
+            <button class="pill-btn" data-ind="macd">MACD</button>
+          </div>
+          <div class="toolbar-spacer"></div>
+          <div class="toolbar-group">
+            <button id="btnLogScale" class="pill-btn" title="Toggle Logarithmic Scale">Log</button>
+            <button id="btnAutoScale" class="pill-btn active" title="Auto-Fit Price Axis">Auto</button>
+            <button id="btnResetView" class="pill-btn" title="Reset Zoom (⌘0)">Reset</button>
+            <button id="btnToggleBook" class="pill-btn" title="Show/Hide Live Bid-Ask Order Book">Book</button>
+          </div>
+        </section>
+
+        <!-- 16-Indicator Categorized Popover -->
+        <div id="indicatorsPopover" class="popover-panel hidden">
+          <div class="popover-header">
+            <span><strong>ƒx Technical Indicators (16 Built-In)</strong></span>
+            <button class="close-btn" data-close-pop="indicatorsPopover">×</button>
+          </div>
+          <div class="pop-grid-2">
+            <div>
+              <div class="pop-group-title">Trend &amp; Price Overlays</div>
+              <label class="ind-check"><input type="checkbox" data-ind="ema20" checked /><span>EMA 20 <em style="color:#38bdf8">Cyan</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="ema50" /><span>EMA 50 <em style="color:#f59e0b">Amber</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="sma100" /><span>SMA 100 <em style="color:#22d3ee">Sky</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="sma200" /><span>SMA 200 <em style="color:#f472b6">Pink</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="vwap" /><span>Session VWAP <em style="color:#cbd5e1">Dashed</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="bb" /><span>Bollinger Bands (20, 2) <em style="color:#a78bfa">Violet</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="ichimoku" /><span>Ichimoku Cloud (9, 26, 52)</span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="psar" /><span>Parabolic SAR</span></label>
             </div>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Asset</th>
-                    <th>Action</th>
-                    <th class="num">Qty</th>
-                    <th class="num">Fill Price</th>
-                    <th class="num">Notional</th>
-                    <th class="num">Fee</th>
-                    <th class="num">Realized P/L</th>
-                    <th>Trade Rationale</th>
-                  </tr>
-                </thead>
-                <tbody id="tradesTableBody"></tbody>
-              </table>
+            <div>
+              <div class="pop-group-title">Volume, Volatility &amp; Momentum</div>
+              <label class="ind-check"><input type="checkbox" data-ind="volume" checked /><span>Volume Histogram</span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="vpvr" /><span>Volume Profile (VPVR + POC)</span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="atr" /><span>ATR (14) Volatility Pane</span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="obv" /><span>On-Balance Volume (OBV)</span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="rsi" /><span>RSI (14) <em style="color:#c084fc">70/30</em></span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="macd" /><span>MACD (12, 26, 9)</span></label>
+              <label class="ind-check"><input type="checkbox" data-ind="stoch" /><span>Stochastic (14, 3) <em style="color:#fb923c">80/20</em></span></label>
             </div>
           </div>
         </div>
-      </section>
 
-      <!-- ==================== TAB 2: TRADE TERMINAL ==================== -->
-      <section id="tab-trade" class="tab-panel">
-        <div class="trade-grid">
-          <!-- Left: Compact 24/7 Watchlist / Asset Picker -->
-          <aside class="trade-sidebar card">
-            <div class="sidebar-search">
-              <input id="tradeSearchInput" type="text" placeholder="Search NVDA, BABA, SP500, GOLD..." autocomplete="off" />
+        <!-- 17-Tool Drawing Menu Popover -->
+        <div id="drawingToolsPopover" class="popover-panel hidden">
+          <div class="popover-header">
+            <span><strong>✎ Chart Drawing Tools</strong> <em class="muted-xs" style="margin-left:6px">Drag shapes or handles to adjust</em></span>
+            <button class="close-btn" data-close-pop="drawingToolsPopover">×</button>
+          </div>
+          <div class="pop-grid-2">
+            <div>
+              <div class="pop-group-title">Lines &amp; Channels</div>
+              <button class="draw-menu-item" data-tool="trendline"><span>Trendline</span><kbd>T</kbd></button>
+              <button class="draw-menu-item" data-tool="ray"><span>Ray (Forward)</span><kbd>R</kbd></button>
+              <button class="draw-menu-item" data-tool="extline"><span>Extended Line (∞)</span><kbd>E</kbd></button>
+              <button class="draw-menu-item" data-tool="hline"><span>Horizontal Support/Resistance</span><kbd>H</kbd></button>
+              <button class="draw-menu-item" data-tool="hray"><span>Horizontal Ray</span><kbd>J</kbd></button>
+              <button class="draw-menu-item" data-tool="vline"><span>Vertical Date Marker</span><kbd>V</kbd></button>
+              <button class="draw-menu-item" data-tool="pchannel"><span>Parallel Channel (3-pt)</span><kbd>P</kbd></button>
+              <button class="draw-menu-item" data-tool="channel"><span>Horizontal Price Zone</span><kbd>C</kbd></button>
             </div>
-            <div class="cat-pills" id="tradeCatPills">
-              <button class="cat-pill active" data-cat="all">All</button>
-              <button class="cat-pill" data-cat="stock">Stocks</button>
-              <button class="cat-pill" data-cat="asia">Asia</button>
-              <button class="cat-pill" data-cat="index">Indices</button>
-              <button class="cat-pill" data-cat="macro">Macro</button>
-              <button class="cat-pill" data-cat="preipo">Pre-IPO</button>
+            <div>
+              <div class="pop-group-title">Shapes, Fib &amp; Risk-Reward</div>
+              <button class="draw-menu-item" data-tool="rect"><span>Supply / Demand Box</span><kbd>B</kbd></button>
+              <button class="draw-menu-item" data-tool="ellipse"><span>Ellipse / Pattern</span><kbd>O</kbd></button>
+              <button class="draw-menu-item" data-tool="arrow"><span>Directional Arrow</span><kbd>A</kbd></button>
+              <button class="draw-menu-item" data-tool="brush"><span>Freehand Sketch</span><kbd>D</kbd></button>
+              <button class="draw-menu-item" data-tool="note"><span>Text Callout Note</span><kbd>N</kbd></button>
+              <button class="draw-menu-item" data-tool="pricelabel"><span>Price Tag Label</span><kbd>G</kbd></button>
+              <button class="draw-menu-item" data-tool="fib"><span>Fibonacci Retracement</span><kbd>F</kbd></button>
+              <button class="draw-menu-item" data-tool="measure"><span>Measure % / Bars</span><kbd>M</kbd></button>
+              <button class="draw-menu-item" data-tool="position"><span>Long / Short R:R Tool</span><kbd>L</kbd></button>
             </div>
-            <div id="tradeMarketList" class="trade-market-list"></div>
+          </div>
+          <div class="draw-pop-footer">
+            <label><input type="checkbox" id="chkStayDraw" /> Stay in Draw Mode</label>
+            <label><input type="checkbox" id="chkMagnetSnap" /> Magnet OHLC Snap</label>
+            <label><input type="checkbox" id="chkLockAllDraw" /> Lock All</label>
+            <label><input type="checkbox" id="chkShowDraw" checked /> Show Drawings</label>
+          </div>
+        </div>
+
+        <!-- Multi-Asset Compare Popover (up to 10 vetted assets) -->
+        <div id="comparePopover" class="popover-panel hidden" style="min-width:360px;max-width:440px;">
+          <div class="popover-header">
+            <span><strong>⇄ Compare on Chart</strong> <em id="compareLimitHint" class="muted-xs" style="margin-left:5px">1 / 10</em></span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button id="btnClearCompares" class="btn btn-xs btn-ghost">Clear</button>
+              <button class="close-btn" data-close-pop="comparePopover">×</button>
+            </div>
+          </div>
+          <div id="compareActiveChips" class="compare-chips"></div>
+          <input id="compareSearchInput" type="text" placeholder="Add stock or index to compare (e.g. AAPL, BABA, SP500)..." style="width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:7px;padding:6px 9px;color:var(--text);font-size:12px;" />
+          <div id="compareResultsList" class="compare-results"></div>
+        </div>
+
+        <!-- Trade Terminal Main Split: Drawing Rail + Chart + Depth Book + Order Ticket -->
+        <div class="trade-body">
+          <!-- Left TradingView Drawing Tool Rail -->
+          <div class="drawing-rail" id="drawingRail">
+            <button class="draw-btn active" data-tool="cursor" title="Crosshair / Select (Esc)">✛</button>
+            <button class="draw-btn" data-tool="trendline" title="Trendline (T)">╱</button>
+            <button class="draw-btn" data-tool="ray" title="Ray Forward (R)">↗</button>
+            <button class="draw-btn" data-tool="hline" title="Horizontal S/R Line (H)">─</button>
+            <button class="draw-btn" data-tool="pchannel" title="Parallel Channel (P)">⫽</button>
+            <button class="draw-btn" data-tool="rect" title="Supply/Demand Box (B)">▭</button>
+            <button class="draw-btn" data-tool="fib" title="Fibonacci Retracement (F)">≡</button>
+            <button class="draw-btn" data-tool="measure" title="Measure Ruler (M)">⌖</button>
+            <button class="draw-btn" data-tool="position" title="Long / Short Risk-Reward Tool (L)">⇅</button>
+            <button class="draw-btn" data-tool="note" title="Text Callout Note (N)">✎</button>
+            <div class="rail-divider"></div>
+            <button class="draw-btn" id="btnMagnetSnap" title="Magnet OHLC Snap">🧲</button>
+            <button class="draw-btn" id="btnUndoDraw" title="Undo Drawing (Z)">↶</button>
+            <button class="draw-btn danger" id="btnClearDraw" title="Clear All Drawings on This Ticker">✕</button>
+          </div>
+
+          <!-- Center Chart Column -->
+          <div class="chart-column">
+            <div class="chart-wrapper">
+              <div id="tradeOhlcHud" class="ohlc-hud">24/7 Live Chart</div>
+              <div id="compareLegendBar" class="compare-legend-bar hidden"></div>
+
+              <!-- Floating Drawing Object Style Bar -->
+              <div id="drawingStyleBar" class="drawing-style-bar hidden">
+                <div class="dsb-colors" id="dsbColors">
+                  <button class="dsb-swatch" data-color="#38bdf8" style="background:#38bdf8"></button>
+                  <button class="dsb-swatch" data-color="#50e3c2" style="background:#50e3c2"></button>
+                  <button class="dsb-swatch" data-color="#00d395" style="background:#00d395"></button>
+                  <button class="dsb-swatch" data-color="#ff4d6d" style="background:#ff4d6d"></button>
+                  <button class="dsb-swatch" data-color="#fbbf24" style="background:#fbbf24"></button>
+                  <button class="dsb-swatch" data-color="#a78bfa" style="background:#a78bfa"></button>
+                </div>
+                <span class="dsb-sep"></span>
+                <button class="dsb-btn" data-width="1">1px</button>
+                <button class="dsb-btn" data-width="2">2px</button>
+                <button class="dsb-btn" data-width="3">3px</button>
+                <span class="dsb-sep"></span>
+                <button class="dsb-btn" data-style="solid">Solid</button>
+                <button class="dsb-btn" data-style="dashed">Dash</button>
+                <span class="dsb-sep"></span>
+                <button class="dsb-btn" id="btnDsbDuplicate">Clone</button>
+                <button class="dsb-btn danger" id="btnDsbDelete">Del</button>
+              </div>
+
+              <div id="tradeChartHost" class="chart-host"></div>
+            </div>
+
+            <!-- Active Position Strip on Current Ticker -->
+            <div id="tickerPosStrip" class="ticker-pos-strip hidden"></div>
+
+            <!-- Bottom Lookback Range Bar -->
+            <div class="range-bar">
+              <div class="range-buttons" id="rangeButtons">
+                <button class="range-btn active" data-range="1D">1D</button>
+                <button class="range-btn" data-range="5D">5D</button>
+                <button class="range-btn" data-range="1M">1M</button>
+                <button class="range-btn" data-range="3M">3M</button>
+                <button class="range-btn" data-range="6M">6M</button>
+                <button class="range-btn" data-range="1Y">1Y</button>
+                <button class="range-btn" data-range="ALL">ALL</button>
+              </div>
+              <span id="chartSourceBadge" class="source-badge">24/7 Educational Reference Feed</span>
+            </div>
+          </div>
+
+          <!-- Collapsible Visual Order Book with Depth Heatbars -->
+          <aside id="bookPanel" class="book-panel hidden">
+            <div class="book-header">
+              <span>Order Book</span>
+              <span id="bookSpread" class="muted-xs">—</span>
+            </div>
+            <div class="book-cols"><span>Price ($)</span><span>Size</span></div>
+            <div id="bookAsks" class="book-rows"></div>
+            <div id="bookMidPrice" class="book-mid">—</div>
+            <div id="bookBids" class="book-rows"></div>
           </aside>
 
-          <!-- Center: Asset Bar + Live HyperStocks Chart -->
-          <div class="trade-center card">
-            <div class="asset-strip">
-              <div class="asset-id-block">
-                <div class="asset-title-line">
-                  <h2 id="trTicker">NVDA</h2>
-                  <span id="trCategoryBadge" class="badge">STOCK</span>
-                  <span id="trVenueBadge" class="badge badge-muted">24/7 PERP</span>
-                </div>
-                <div id="trCompany" class="muted-xs">NVIDIA Corp.</div>
-              </div>
-              <div class="asset-px-block">
-                <div id="trPrice" class="tr-big-price">—</div>
-                <div id="trChange" class="tr-big-change">—</div>
-              </div>
-              <div class="asset-mini-stats">
-                <div><span class="mini-lbl">Oracle Ref</span><strong id="trOracle">—</strong></div>
-                <div><span class="mini-lbl">24h Vol</span><strong id="trVol">—</strong></div>
-                <div><span class="mini-lbl">Funding / 1h</span><strong id="trFunding">—</strong></div>
-                <div><span class="mini-lbl">Max Game Lev</span><strong id="trMaxLev">—</strong></div>
-              </div>
-            </div>
-
-            <div class="chart-bar">
-              <div class="tf-group" id="tradeTfButtons">
-                <button class="tf-btn" data-tf="1m">1m</button>
-                <button class="tf-btn" data-tf="5m">5m</button>
-                <button class="tf-btn active" data-tf="15m">15m</button>
-                <button class="tf-btn" data-tf="1h">1h</button>
-                <button class="tf-btn" data-tf="4h">4h</button>
-                <button class="tf-btn" data-tf="1d">1D</button>
-              </div>
-              <div class="tf-group" id="tradeChartTypeButtons">
-                <button class="tf-btn active" data-ctype="candles">Candles</button>
-                <button class="tf-btn" data-ctype="area">Area</button>
-                <button class="tf-btn" id="btnToggleDepth" type="button" title="Show/Hide Live Bid-Ask Order Book">Depth</button>
-              </div>
-              <div class="ohlc-readout" id="tradeOhlcHud">24/7 Live Chart</div>
-            </div>
-
-            <div class="chart-and-book">
-              <div id="tradeChartHost" class="chart-host"></div>
-              <div id="depthPanel" class="depth-panel hidden">
-                <div class="depth-title">Live Bid / Ask Depth</div>
-                <div id="depthAsks" class="depth-rows"></div>
-                <div id="depthSpread" class="depth-spread">—</div>
-                <div id="depthBids" class="depth-rows"></div>
-              </div>
-            </div>
-
-            <!-- Active Position Strip on this Ticker (if held) -->
-            <div id="tickerPosStrip" class="ticker-pos-strip hidden"></div>
-          </div>
-
-          <!-- Right: Investopedia-Meets-Perp Order Ticket -->
-          <aside class="trade-ticket card">
+          <!-- Docked Investopedia-Clarity Paper-Perp Order Ticket -->
+          <aside class="order-ticket">
             <div class="ticket-header">
-              <h3>Paper Perp Order Ticket</h3>
+              <h3>Paper Order Ticket</h3>
               <span id="ticketMarginMode" class="badge badge-muted">ISOLATED</span>
             </div>
 
             <div id="ticketRuleWarning" class="inline-alert hidden"></div>
 
-            <!-- Long / Short Segmented Toggle -->
             <div class="side-toggle">
               <button type="button" id="btnSideLong" class="side-btn long active">Buy / Long</button>
               <button type="button" id="btnSideShort" class="side-btn short">Sell / Short</button>
             </div>
 
-            <!-- Order Type -->
             <div class="field-group">
               <label>Order Type</label>
               <div class="segmented-3" id="orderTypeGroup">
@@ -314,21 +393,20 @@
             </div>
 
             <div id="triggerPriceField" class="field-group hidden">
-              <label id="triggerPriceLabel">Limit Price (USD)</label>
-              <input id="inputTriggerPrice" type="number" step="any" placeholder="Enter target price" />
+              <label id="triggerPriceLabel">Limit Price ($)</label>
+              <input id="inputTriggerPrice" type="number" step="any" placeholder="Target price" />
             </div>
 
-            <!-- Size Mode + Input -->
             <div class="field-group">
               <div class="label-row">
-                <label>Order Size</label>
+                <label>Size</label>
                 <select id="sizeUnitSelect" class="mini-select">
                   <option value="margin">Collateral ($)</option>
                   <option value="notional">Order Value ($)</option>
-                  <option value="qty">Shares / Units</option>
+                  <option value="qty">Shares</option>
                 </select>
               </div>
-              <input id="inputOrderSize" type="number" step="any" min="0" value="5000" placeholder="Amount" />
+              <input id="inputOrderSize" type="number" step="any" min="0" value="5000" />
               <div class="pct-row">
                 <button type="button" class="pct-btn" data-pct="10">10%</button>
                 <button type="button" class="pct-btn" data-pct="25">25%</button>
@@ -337,17 +415,15 @@
               </div>
             </div>
 
-            <!-- Leverage Slider -->
             <div id="leverageField" class="field-group">
               <div class="label-row">
-                <label>Leverage <span class="help-tip" title="Multiplies exposure relative to your collateral. Higher leverage increases both gains and liquidation risk.">?</span></label>
+                <label>Leverage</label>
                 <strong id="levReadout" class="accent-text">2.0×</strong>
               </div>
               <input id="inputLeverage" type="range" min="1" max="5" step="0.5" value="2" />
               <div class="lev-ticks" id="levTicks"></div>
             </div>
 
-            <!-- Optional SL / TP -->
             <div class="split-inputs">
               <div class="field-group">
                 <label>Stop-Loss <span class="muted-xs">(opt)</span></label>
@@ -359,232 +435,513 @@
               </div>
             </div>
 
-            <!-- Pre-Trade Rationale -->
             <div id="rationaleField" class="field-group">
-              <label id="rationaleLabel">Trade Thesis / Rationale <span class="muted-xs">(optional)</span></label>
-              <textarea id="inputRationale" rows="2" placeholder="Why this trade? Catalyst, valuation, or key risk..."></textarea>
+              <label id="rationaleLabel">Trade Thesis / Rationale</label>
+              <textarea id="inputRationale" rows="2" placeholder="Why this trade? Catalyst + key risk..."></textarea>
             </div>
 
-            <!-- Investopedia-Style Preview Order Summary -->
+            <div class="margin-meter-wrap">
+              <div class="label-row"><span class="muted-xs">Projected Margin Usage</span><span id="marginMeterPct" class="muted-xs">0%</span></div>
+              <div class="margin-meter-bar"><div id="marginMeterFill" class="margin-meter-fill" style="width:0%"></div></div>
+            </div>
+
             <div class="preview-box">
-              <div class="preview-row"><span>Est. Entry Price</span><strong id="pvPrice">—</strong></div>
-              <div class="preview-row"><span>Position Size</span><strong id="pvNotional">—</strong></div>
-              <div class="preview-row"><span>Margin Required</span><strong id="pvMargin">—</strong></div>
-              <div class="preview-row"><span>Est. Trading Fee</span><strong id="pvFee">—</strong></div>
-              <div class="preview-row"><span>Est. Liquidation Price</span><strong id="pvLiq" class="warn-text">—</strong></div>
-              <div class="preview-row"><span>Available Cash</span><strong id="pvCash">—</strong></div>
+              <div class="preview-row"><span>Est. Entry</span><strong id="pvPrice">—</strong></div>
+              <div class="preview-row"><span>Exposure</span><strong id="pvNotional">—</strong></div>
+              <div class="preview-row"><span>Collateral</span><strong id="pvMargin">—</strong></div>
+              <div class="preview-row"><span>Est. Fee</span><strong id="pvFee">—</strong></div>
+              <div class="preview-row"><span>Est. Liquidation</span><strong id="pvLiq" class="warn-text">—</strong></div>
+              <div class="preview-row"><span>Avail. Cash</span><strong id="pvCash">—</strong></div>
             </div>
 
             <button type="button" id="btnSubmitOrder" class="btn btn-long btn-block">Buy / Long NVDA</button>
             <div id="ticketFeedback" class="ticket-feedback"></div>
           </aside>
         </div>
-      </section>
+      </main>
 
-      <!-- ==================== TAB 3: MARKETS EXPLORER ==================== -->
-      <section id="tab-markets" class="tab-panel">
-        <div class="card">
-          <div class="card-header markets-toolbar">
+      <!-- ==================== STAGE 2: 2x2 MULTI-CHART GRID ==================== -->
+      <main id="stage-grid" class="stage hidden">
+        <div class="grid-2x2" id="multiGrid"></div>
+      </main>
+
+      <!-- ==================== STAGE 3: LIVE STOCK INSIGHTS ==================== -->
+      <main id="stage-insights" class="stage hidden">
+        <div class="stage-scroll">
+          <div class="section-banner">
             <div>
-              <h2>24/7 Global Perpetual Markets</h2>
-              <p class="muted-xs">Trade US tech, Asian equities, indices, pre-IPO names, and macro anytime — no waiting for New York open.</p>
+              <div class="banner-title-row">
+                <h1 id="insTicker">NVDA</h1>
+                <span id="insCatBadge" class="badge">STOCK</span>
+                <span id="insSectorBadge" class="badge badge-muted">Technology</span>
+                <span id="insCountryBadge" class="badge badge-code">United States</span>
+              </div>
+              <p id="insCompany" class="muted-line">NVIDIA Corp.</p>
             </div>
-            <div class="markets-controls">
-              <input id="marketsSearchInput" type="text" placeholder="Filter ticker or company..." />
-              <select id="marketsCatSelect" class="mini-select">
-                <option value="all">All Categories</option>
-                <option value="stock">Stocks (US &amp; Global)</option>
-                <option value="asia">Asia Focus</option>
-                <option value="index">Indices &amp; ETFs</option>
-                <option value="macro">Macro / Gold / FX</option>
-                <option value="preipo">Pre-IPO Benchmarks</option>
-              </select>
+            <div class="asset-price-block">
+              <span id="insLivePx" class="big-price">—</span>
+              <span id="insLiveChg" class="big-change">—</span>
+            </div>
+            <div class="banner-actions">
+              <button id="btnInsTradeNow" class="btn btn-accent">Trade This Asset →</button>
+              <button id="btnInsCompare" class="btn btn-ghost">⇄ Compare on Chart</button>
             </div>
           </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Ticker</th>
-                  <th>Company / Asset</th>
-                  <th>Category</th>
-                  <th class="num">Live Price</th>
-                  <th class="num">24h Change</th>
-                  <th class="num">24h Volume</th>
-                  <th class="num">1h Funding (Ann.)</th>
-                  <th class="num">Venue Max Lev</th>
-                  <th class="right">Action</th>
-                </tr>
-              </thead>
-              <tbody id="marketsTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
 
-      <!-- ==================== TAB 4: GAMES & LEADERBOARD ==================== -->
-      <section id="tab-games" class="tab-panel">
-        <div class="games-top-bar">
-          <div>
-            <h2>Competitions &amp; Live Leaderboard</h2>
-            <p class="muted-xs">Join a class or club competition with a code, or create a custom game with your exact cash, margin, and rules.</p>
-          </div>
-          <div class="games-actions">
-            <form id="quickJoinForm" class="inline-join-form">
-              <input id="inputJoinCode" type="text" placeholder="Join Code (e.g. ARENA1)" maxlength="14" required />
-              <input id="inputJoinTeam" type="text" placeholder="Team (optional)" maxlength="32" />
-              <button type="submit" class="btn btn-primary">Join Game</button>
-            </form>
-            <button id="btnOpenCreateGame" class="btn btn-accent">+ Create New Game</button>
-          </div>
-        </div>
-
-        <div class="games-split">
-          <!-- Left: Available / Joined Games -->
           <div class="card">
             <div class="card-header">
-              <h3>Your &amp; Public Games</h3>
+              <h2>Live 24/7 Market Intelligence &amp; Contract Microstructure</h2>
+              <span class="muted-xs">Updated continuously · Click any stock in the left sidebar to switch</span>
             </div>
-            <div id="gamesListWrap" class="games-list"></div>
+            <div id="insMetricsGrid" class="val-grid"></div>
+            <div class="range52-wrap">
+              <div class="range52-labels">
+                <span>Window Low <strong id="insRangeLow">—</strong></span>
+                <span id="insRangeStatus" class="muted-xs">—</span>
+                <span>Window High <strong id="insRangeHigh">—</strong></span>
+              </div>
+              <div class="range52-track">
+                <div id="insRangeFill" class="range52-fill" style="width:50%"></div>
+                <div id="insRangePin" class="range52-pin" style="left:50%"></div>
+              </div>
+            </div>
           </div>
 
-          <!-- Right: Active Game Leaderboard + Locked Rules -->
-          <div class="leaderboard-col">
+          <div class="ins-two-col">
+            <div class="card">
+              <div class="card-header"><h2>Company / Asset Profile</h2></div>
+              <p id="insDesc" class="ins-desc">—</p>
+              <div id="insMetaGrid" class="ins-meta-grid"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h2>Key Fundamental Drivers &amp; Risk Checklist</h2><span class="muted-xs">Investment Club Research Guide</span></div>
+              <ul id="insDriversList" class="driver-list"></ul>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- ==================== STAGE 4: PORTFOLIO BENTO DASHBOARD ==================== -->
+      <main id="stage-portfolio" class="stage hidden">
+        <div class="stage-scroll">
+          <div id="portfolioNoGame" class="empty-hero hidden">
+            <h2>Welcome to MarketArena</h2>
+            <p>Join an Investment Club competition or create your own 24/7 paper-trading challenge with custom cash, margin, and rules.</p>
+            <div class="hero-actions">
+              <button id="btnHeroJoin" class="btn btn-primary">Join with Code</button>
+              <button id="btnHeroCreate" class="btn btn-accent">+ Create Competition</button>
+            </div>
+          </div>
+
+          <div id="portfolioContent" class="hidden">
+            <div class="section-banner">
+              <div>
+                <div class="banner-title-row">
+                  <h1 id="pfGameTitle">—</h1>
+                  <span id="pfGameStatusBadge" class="badge badge-active">ACTIVE</span>
+                  <span id="pfJoinCodeBadge" class="badge badge-code" title="Click to copy join code">CODE: —</span>
+                </div>
+                <p id="pfGameRuleStrip" class="muted-line">—</p>
+              </div>
+              <div class="banner-actions">
+                <button id="btnResetMyAccount" class="btn btn-danger hidden">Reset My Account</button>
+                <button id="btnGoTrade" class="btn btn-accent">Trade Terminal →</button>
+                <button id="btnGoLeaderboard" class="btn btn-ghost">Leaderboard</button>
+              </div>
+            </div>
+
+            <!-- 6-Card KPI Strip -->
+            <div class="kpi-grid">
+              <div class="kpi-card primary">
+                <span class="kpi-label">ACCOUNT EQUITY</span>
+                <strong id="kpiEquity" class="kpi-val">$0.00</strong>
+                <span id="kpiEquitySub" class="kpi-sub">Start: $0.00</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">TOTAL RETURN</span>
+                <strong id="kpiReturnPct" class="kpi-val">0.00%</strong>
+                <span id="kpiReturnDollar" class="kpi-sub">$0.00</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">AVAILABLE CASH</span>
+                <strong id="kpiCash" class="kpi-val">$0.00</strong>
+                <span id="kpiMarginUsed" class="kpi-sub">Margin: $0.00</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">BUYING POWER</span>
+                <strong id="kpiBuyingPower" class="kpi-val">$0.00</strong>
+                <span id="kpiMaxLevSub" class="kpi-sub">Max Lev: 1×</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">UNREALIZED P/L</span>
+                <strong id="kpiUnrealized" class="kpi-val">$0.00</strong>
+                <span id="kpiRealized" class="kpi-sub">Realized: $0.00</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">STANDINGS RANK</span>
+                <strong id="kpiRank" class="kpi-val accent-text">#—</strong>
+                <span id="kpiStatsSub" class="kpi-sub">0 trades · Max DD 0%</span>
+              </div>
+            </div>
+
+            <!-- HyperStocks-Style Bento Analytics Row -->
+            <div class="bento-grid">
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-header">
+                  <div>
+                    <h2>Portfolio Performance vs. Starting Capital</h2>
+                    <span id="perfHoverHud" class="muted-xs">Hover chart to inspect equity history · Benchmark: S&amp;P 500</span>
+                  </div>
+                  <div class="segmented" id="pfPerfMode">
+                    <button class="seg-btn active" data-pfmode="pct">% Return</button>
+                    <button class="seg-btn" data-pfmode="usd">$ Value</button>
+                  </div>
+                </div>
+                <div class="equity-canvas-wrap">
+                  <canvas id="equityCurveCanvas"></canvas>
+                </div>
+              </div>
+
+              <div class="bento-side-stack">
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header">
+                    <h3>Allocation Breakdown</h3>
+                    <span class="muted-xs">Cash + open margin</span>
+                  </div>
+                  <div class="donut-layout">
+                    <canvas id="pfDonutCanvas" width="122" height="122"></canvas>
+                    <div id="pfDonutLegend" class="donut-legend"></div>
+                  </div>
+                </div>
+
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header">
+                    <h3>Unrealized P/L by Position</h3>
+                    <span class="muted-xs">Live tick-by-tick</span>
+                  </div>
+                  <div id="pfPnlBars" class="pnl-bars"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Open Perpetual Positions -->
             <div class="card">
               <div class="card-header">
-                <div>
-                  <h3 id="lbGameName">Leaderboard</h3>
-                  <span id="lbBenchLine" class="muted-xs">Benchmark: S&amp;P 500</span>
-                </div>
-                <div class="sort-pills" id="lbSortPills">
-                  <button class="cat-pill active" data-sort="return">Return %</button>
-                  <button class="cat-pill" data-sort="sharpe">Sharpe</button>
-                  <button class="cat-pill" data-sort="drawdown">Lowest DD</button>
-                  <button class="cat-pill" data-sort="winrate">Win Rate</button>
-                </div>
+                <h2>Open Tracked Perpetual Positions <span id="posCountChip" class="chip">0</span></h2>
+                <span class="muted-xs">Click any ticker to open its chart · Auto SL/TP &amp; Margin Protection active 24/7</span>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Rank</th>
-                      <th>Trader / Team</th>
-                      <th class="num">Account Value</th>
-                      <th class="num">Total Return</th>
-                      <th class="num">Sharpe</th>
-                      <th class="num">Max DD</th>
-                      <th class="num">Win Rate</th>
-                      <th class="num">Trades</th>
+                      <th>Asset</th>
+                      <th>Side / Lev</th>
+                      <th class="num">Qty</th>
+                      <th class="num">Entry</th>
+                      <th class="num">Mark (24/7)</th>
+                      <th class="num">Collateral</th>
+                      <th class="num">Unrealized P/L (ROE)</th>
+                      <th class="num">Est. Liq.</th>
+                      <th class="num">SL / TP</th>
+                      <th class="right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody id="leaderboardTableBody"></tbody>
+                  <tbody id="positionsTableBody"></tbody>
                 </table>
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-header">
-                <h3>Locked Game Rules</h3>
-                <span class="muted-xs">Identical starting conditions for every participant</span>
+            <!-- Pending Orders + Trade Journal -->
+            <div class="ins-two-col">
+              <div class="card">
+                <div class="card-header"><h2>Open Pending Orders <span id="openOrdersChip" class="chip">0</span></h2></div>
+                <div class="table-wrap compact">
+                  <table class="data-table">
+                    <thead><tr><th>Asset</th><th>Type / Side</th><th class="num">Trigger Px</th><th class="num">Qty / Lev</th><th class="right">Cancel</th></tr></thead>
+                    <tbody id="openOrdersTableBody"></tbody>
+                  </table>
+                </div>
               </div>
-              <div id="gameRulesGrid" class="rules-grid"></div>
+
+              <div class="card">
+                <div class="card-header"><h2>Trade History &amp; Investment Journal</h2></div>
+                <div class="table-wrap compact">
+                  <table class="data-table">
+                    <thead><tr><th>Time</th><th>Asset</th><th>Action</th><th class="num">Fill Px</th><th class="num">Realized P/L</th><th>Rationale</th></tr></thead>
+                    <tbody id="tradesTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </section>
+      </main>
 
-      <!-- ==================== TAB 5: HOST CONSOLE ==================== -->
-      <section id="tab-host" class="tab-panel">
-        <div class="section-banner">
-          <div>
-            <h1 id="hostGameTitle">Host Command Center</h1>
-            <p class="muted-line">Manage competition status, inspect student risk &amp; trade rationales, and export CSV reports.</p>
+      <!-- ==================== STAGE 5: TRADING CALCULATORS & TOOLS ==================== -->
+      <main id="stage-tools" class="stage hidden">
+        <div class="stage-scroll">
+          <div class="section-banner">
+            <div>
+              <h1>Trading Calculator Suite</h1>
+              <p class="muted-line">Live-priced position sizing, stop-loss risk control, cash-to-shares, stock swaps, DCA &amp; profit scenarios.</p>
+            </div>
+            <span id="toolsActiveSymbol" class="badge badge-code">NVDA</span>
           </div>
-          <div class="banner-actions">
-            <button id="btnHostPause" class="btn btn-ghost">Pause Game</button>
-            <button id="btnHostResume" class="btn btn-primary hidden">Resume Game</button>
-            <button id="btnHostEnd" class="btn btn-danger">End Competition</button>
-            <button id="btnExportStandings" class="btn btn-accent">Export Standings CSV</button>
-            <button id="btnExportTrades" class="btn btn-ghost">Export Trades &amp; Theses CSV</button>
-            <button id="btnHostDelete" class="btn btn-danger">Delete &amp; Purge Data</button>
+
+          <div id="calcModeTabs" class="calc-mode-tabs">
+            <button class="calc-tab-btn active" data-calctab="risk"><span class="calc-tab-title">Position &amp; Risk</span><span class="calc-tab-desc">Stop-loss sizing &amp; R:R</span></button>
+            <button class="calc-tab-btn" data-calctab="cash"><span class="calc-tab-title">Cash &amp; Shares</span><span class="calc-tab-desc">Collateral &amp; capacity</span></button>
+            <button class="calc-tab-btn" data-calctab="swap"><span class="calc-tab-title">Stock Swap</span><span class="calc-tab-desc">Sell A to buy B</span></button>
+            <button class="calc-tab-btn" data-calctab="dca"><span class="calc-tab-title">Avg Down / DCA</span><span class="calc-tab-desc">Blended cost basis</span></button>
+            <button class="calc-tab-btn" data-calctab="target"><span class="calc-tab-title">Profit &amp; Target</span><span class="calc-tab-desc">What-if ROE ladder</span></button>
+          </div>
+
+          <!-- Calc 1: Position & Risk Sizer -->
+          <section id="calcPanel-risk" class="calc-panel">
+            <div class="calc-two-col">
+              <div class="card">
+                <div class="card-header"><h3>Stop-Loss Risk &amp; Position Sizer</h3></div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Side</label><select id="cRiskSide"><option value="long">Long</option><option value="short">Short</option></select></div>
+                  <div class="field-group"><label>Leverage (×)</label><input id="cRiskLev" type="number" min="1" max="20" step="0.5" value="2" /></div>
+                </div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Account Equity ($)</label><input id="cRiskAcct" type="number" step="100" value="100000" /></div>
+                  <div class="field-group"><label>Risk Per Trade (%)</label><input id="cRiskPct" type="number" step="0.25" value="1.5" /></div>
+                </div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Entry Price ($)</label><input id="cRiskEntry" type="number" step="any" /></div>
+                  <div class="field-group"><label>Stop-Loss Price ($)</label><input id="cRiskStop" type="number" step="any" /></div>
+                </div>
+                <div class="field-group"><label>Target / Take-Profit Price ($ optional)</label><input id="cRiskTarget" type="number" step="any" /></div>
+                <button id="btnCalcRiskSend" class="btn btn-accent btn-block">Load Exact Size &amp; SL/TP into Order Ticket →</button>
+              </div>
+              <div class="card"><div class="card-header"><h3>Live Risk Output</h3></div><div id="cRiskOut"></div></div>
+            </div>
+          </section>
+
+          <!-- Calc 2: Cash & Shares -->
+          <section id="calcPanel-cash" class="calc-panel hidden">
+            <div class="calc-two-col">
+              <div class="card">
+                <div class="card-header"><h3>Collateral &amp; Share Capacity</h3></div>
+                <div class="field-group"><label>Mode</label><select id="cCashMode"><option value="cash_to_shares">Cash Budget → Max Shares</option><option value="shares_to_cash">Shares → Required Collateral</option></select></div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Price ($)</label><input id="cCashPx" type="number" step="any" /></div>
+                  <div class="field-group"><label>Amount ($ or Shares)</label><input id="cCashAmt" type="number" step="any" value="10000" /></div>
+                </div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Leverage (×)</label><input id="cCashLev" type="number" min="1" max="20" value="2" /></div>
+                  <div class="field-group"><label>Fee (bps)</label><input id="cCashFee" type="number" min="0" value="5" /></div>
+                </div>
+                <button id="btnCalcCashSend" class="btn btn-accent btn-block">Load into Order Ticket →</button>
+              </div>
+              <div class="card"><div class="card-header"><h3>Capacity Output</h3></div><div id="cCashOut"></div></div>
+            </div>
+          </section>
+
+          <!-- Calc 3: Stock Swap -->
+          <section id="calcPanel-swap" class="calc-panel hidden">
+            <div class="calc-two-col">
+              <div class="card">
+                <div class="card-header"><h3>Stock-for-Stock Rotation</h3></div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Target Buy Price ($)</label><input id="cSwapBuyPx" type="number" step="any" /></div>
+                  <div class="field-group"><label>Funding Sell Price ($)</label><input id="cSwapSellPx" type="number" step="any" /></div>
+                </div>
+                <div class="field-group"><label>Shares to Buy</label><input id="cSwapQty" type="number" step="any" value="50" /></div>
+              </div>
+              <div class="card"><div class="card-header"><h3>Rotation Requirement</h3></div><div id="cSwapOut"></div></div>
+            </div>
+          </section>
+
+          <!-- Calc 4: DCA -->
+          <section id="calcPanel-dca" class="calc-panel hidden">
+            <div class="calc-two-col">
+              <div class="card">
+                <div class="card-header"><h3>Average Down / Cost Basis</h3></div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Current Shares</label><input id="cDcaCurQty" type="number" value="50" /></div>
+                  <div class="field-group"><label>Current Avg Cost ($)</label><input id="cDcaCurAvg" type="number" step="any" /></div>
+                </div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>New Shares to Add</label><input id="cDcaAddQty" type="number" value="50" /></div>
+                  <div class="field-group"><label>New Entry Price ($)</label><input id="cDcaBuyPx" type="number" step="any" /></div>
+                </div>
+              </div>
+              <div class="card"><div class="card-header"><h3>Blended Cost Analysis</h3></div><div id="cDcaOut"></div></div>
+            </div>
+          </section>
+
+          <!-- Calc 5: Profit Target -->
+          <section id="calcPanel-target" class="calc-panel hidden">
+            <div class="calc-two-col">
+              <div class="card">
+                <div class="card-header"><h3>What-If Profit &amp; ROE Ladder</h3></div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Side</label><select id="cTgtSide"><option value="long">Long</option><option value="short">Short</option></select></div>
+                  <div class="field-group"><label>Leverage (×)</label><input id="cTgtLev" type="number" min="1" max="20" value="3" /></div>
+                </div>
+                <div class="split-inputs">
+                  <div class="field-group"><label>Collateral ($)</label><input id="cTgtCol" type="number" value="10000" /></div>
+                  <div class="field-group"><label>Entry Price ($)</label><input id="cTgtEntry" type="number" step="any" /></div>
+                </div>
+                <div class="field-group"><label>Target Exit Price ($)</label><input id="cTgtTarget" type="number" step="any" /></div>
+              </div>
+              <div class="card"><div class="card-header"><h3>Scenario Matrix</h3></div><div id="cTgtOut"></div></div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- ==================== STAGE 6: GAMES & COMPETITIVE LEADERBOARD ==================== -->
+      <main id="stage-games" class="stage hidden">
+        <div class="stage-scroll">
+          <div class="section-banner">
+            <div>
+              <h1>Competitions &amp; Live Leaderboard</h1>
+              <p class="muted-line">Join a class or club competition with a code, or launch a custom timed game with locked cash &amp; margin rules.</p>
+            </div>
+            <div class="banner-actions">
+              <form id="quickJoinForm" class="inline-join-form">
+                <input id="inputJoinCode" type="text" placeholder="Join Code (ARENA1)" maxlength="14" required />
+                <input id="inputJoinTeam" type="text" placeholder="Team (optional)" maxlength="32" />
+                <button type="submit" class="btn btn-primary btn-sm">Join Game</button>
+              </form>
+              <button id="btnOpenCreateGame" class="btn btn-accent btn-sm">+ Create New Game</button>
+            </div>
+          </div>
+
+          <div id="podiumGrid" class="podium-grid"></div>
+
+          <div class="games-split">
+            <div class="card">
+              <div class="card-header"><h3>Active &amp; Public Games</h3></div>
+              <div id="gamesListWrap" class="games-list"></div>
+            </div>
+
+            <div>
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 id="lbGameName">Leaderboard</h2>
+                    <span id="lbBenchLine" class="muted-xs">Benchmark: S&amp;P 500</span>
+                  </div>
+                  <div class="segmented" id="lbSortPills">
+                    <button class="seg-btn active" data-sort="return">Return %</button>
+                    <button class="seg-btn" data-sort="sharpe">Sharpe</button>
+                    <button class="seg-btn" data-sort="drawdown">Lowest DD</button>
+                    <button class="seg-btn" data-sort="winrate">Win Rate</button>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Rank</th>
+                        <th>Trader / Team</th>
+                        <th class="num">Account Equity</th>
+                        <th class="num">Total Return</th>
+                        <th class="num">Sharpe</th>
+                        <th class="num">Max DD</th>
+                        <th class="num">Win Rate</th>
+                        <th class="num">Trades</th>
+                      </tr>
+                    </thead>
+                    <tbody id="leaderboardTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header"><h3>Locked Competition Rules</h3><span class="muted-xs">Identical starting conditions for every participant</span></div>
+                <div id="gameRulesGrid" class="rules-grid"></div>
+              </div>
+            </div>
           </div>
         </div>
+      </main>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>Student Roster &amp; Risk Monitor</h2>
-            <span id="hostJoinCodeHint" class="badge badge-code">Join Code: —</span>
+      <!-- ==================== STAGE 7: HOST COMMAND CENTER ==================== -->
+      <main id="stage-host" class="stage hidden">
+        <div class="stage-scroll">
+          <div class="section-banner">
+            <div>
+              <div class="banner-title-row">
+                <h1 id="hostGameTitle">Host Command Center</h1>
+                <span id="hostJoinCodeHint" class="badge badge-code">JOIN CODE: —</span>
+              </div>
+              <p class="muted-line">Monitor class leverage, student investment theses, liquidations, and export formula-safe grading CSVs.</p>
+            </div>
+            <div class="banner-actions">
+              <button id="btnHostPause" class="btn btn-ghost btn-sm">Pause</button>
+              <button id="btnHostResume" class="btn btn-primary btn-sm hidden">Resume</button>
+              <button id="btnHostEnd" class="btn btn-danger btn-sm">End Game</button>
+              <button id="btnExportStandings" class="btn btn-accent btn-sm">Standings CSV</button>
+              <button id="btnExportTrades" class="btn btn-ghost btn-sm">Trades &amp; Theses CSV</button>
+              <button id="btnHostDelete" class="btn btn-danger btn-sm">Delete &amp; Purge</button>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Rank</th>
-                  <th>Student</th>
-                  <th>Team</th>
-                  <th class="num">Equity</th>
-                  <th class="num">Return %</th>
-                  <th class="num">Eff. Lev</th>
-                  <th class="num">Open Pos</th>
-                  <th class="num">Liquidations</th>
-                  <th class="num">Trades</th>
-                  <th class="right">Manage</th>
-                </tr>
-              </thead>
-              <tbody id="hostRosterBody"></tbody>
-            </table>
+
+          <div id="hostKpiStrip" class="kpi-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+
+          <div class="card">
+            <div class="card-header"><h2>Student Roster &amp; Risk Monitor</h2></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Rank</th><th>Student</th><th>Team</th><th class="num">Equity</th><th class="num">Return %</th><th class="num">Eff. Lev</th><th class="num">Open Pos</th><th class="num">Liquidations</th><th class="num">Trades</th><th class="right">Manage</th></tr>
+                </thead>
+                <tbody id="hostRosterBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h2>Class Trade Activity &amp; Student Rationales</h2></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Time</th><th>Student</th><th>Asset</th><th>Action</th><th class="num">Notional / Lev</th><th class="num">Realized P/L</th><th>Student Rationale</th></tr>
+                </thead>
+                <tbody id="hostTradesBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
+      </main>
+    </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>Class Trade Activity &amp; Student Rationales</h2>
-            <span class="muted-xs">Live feed of student decisions and reasoning</span>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Student</th>
-                  <th>Asset</th>
-                  <th>Action</th>
-                  <th class="num">Notional / Lev</th>
-                  <th class="num">Realized P/L</th>
-                  <th>Student Rationale</th>
-                </tr>
-              </thead>
-              <tbody id="hostTradesBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </main>
+    <!-- Compliance Footer -->
+    <footer class="app-footer">
+      <span><strong>MarketArena</strong> · Non-Profit Educational Paper Trading Simulator · Virtual Funds Only (No Real Money, No Crypto) · 仅限教学模拟（无真实资金）</span>
+      <span><a href="terms.html" target="_blank" rel="noopener">Terms / 条款</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy / 隐私</a> · © 2026 Matthew Quinn</span>
+    </footer>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" id="mobileNav">
+      <button class="mob-nav-btn active" data-tab="trade"><span>📈</span><span>Trade</span></button>
+      <button class="mob-nav-btn" data-tab="portfolio"><span>💼</span><span>Portfolio</span></button>
+      <button class="mob-nav-btn" data-tab="insights"><span>🔍</span><span>Insights</span></button>
+      <button class="mob-nav-btn" data-tab="tools"><span>🧮</span><span>Tools</span></button>
+      <button class="mob-nav-btn" data-tab="games"><span>🏆</span><span>Games</span></button>
+    </nav>
   </div>
 
-  <!-- ==================== MODAL: AUTH (LOGIN / REGISTER) ==================== -->
+  <!-- ==================== MODALS ==================== -->
+  <!-- Auth Modal -->
   <div id="modalAuth" class="modal-backdrop hidden">
     <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3>Sign In to MarketArena</h3>
-        <button class="close-btn" data-close="modalAuth">×</button>
-      </div>
+      <div class="modal-header"><h3>Sign In to MarketArena</h3><button class="close-btn" data-close="modalAuth">×</button></div>
       <div class="modal-tabs">
         <button id="authTabLogin" class="modal-tab active">Sign In</button>
         <button id="authTabRegister" class="modal-tab">Create Account</button>
       </div>
-
-      <form id="loginForm" class="modal-form">
-        <div class="field-group">
-          <label>Username</label>
-          <input id="loginUsername" type="text" required placeholder="e.g. alex_chen or teacher" />
-        </div>
-        <div class="field-group">
-          <label>Password</label>
-          <input id="loginPassword" type="password" required placeholder="Enter password" />
-        </div>
+      <form id="loginForm">
+        <div class="field-group"><label>Username</label><input id="loginUsername" type="text" required placeholder="e.g. alex_chen or teacher" /></div>
+        <div class="field-group"><label>Password</label><input id="loginPassword" type="password" required placeholder="Password" /></div>
         <div id="loginError" class="form-error"></div>
-        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+        <button type="submit" class="btn btn-accent btn-block">Sign In</button>
         <div class="demo-creds">
           <span class="muted-xs">Quick local demo accounts:</span>
           <div class="demo-btn-row">
@@ -593,80 +950,37 @@
           </div>
         </div>
       </form>
-
-      <form id="registerForm" class="modal-form hidden">
-        <div class="inline-alert" style="margin-bottom:10px;">
-          <strong>Student Privacy / 学生隐私提示:</strong> Use a classroom nickname or handle only. Do <strong>not</strong> enter real legal IDs, phone numbers, or personal emails.
-        </div>
-        <div class="field-group">
-          <label>Classroom Nickname / Display Name</label>
-          <input id="regDisplayName" type="text" required placeholder="e.g. Jamie Z. or AlphaDesk" />
-        </div>
-        <div class="field-group">
-          <label>Username</label>
-          <input id="regUsername" type="text" required placeholder="e.g. jamie_z" />
-        </div>
-        <div class="field-group">
-          <label>Password (6+ chars)</label>
-          <input id="regPassword" type="password" required minlength="6" placeholder="Create password" />
-        </div>
-        <div class="field-group">
-          <label>Account Role</label>
-          <select id="regRole">
-            <option value="student">Student / Competitor</option>
-            <option value="host">Teacher / Club Advisor (Host)</option>
-          </select>
-        </div>
+      <form id="registerForm" class="hidden">
+        <div class="inline-alert"><strong>Student Privacy / 学生隐私提示:</strong> Use a classroom nickname only. Do <strong>not</strong> enter legal IDs, phone numbers, or emails.</div>
+        <div class="field-group"><label>Classroom Nickname</label><input id="regDisplayName" type="text" required placeholder="e.g. Jamie Z. or AlphaDesk" /></div>
+        <div class="field-group"><label>Username</label><input id="regUsername" type="text" required placeholder="e.g. jamie_z" /></div>
+        <div class="field-group"><label>Password (6+ chars)</label><input id="regPassword" type="password" required minlength="6" /></div>
+        <div class="field-group"><label>Role</label><select id="regRole"><option value="student">Student / Competitor</option><option value="host">Teacher / Club Advisor (Host)</option></select></div>
         <div id="regError" class="form-error"></div>
         <button type="submit" class="btn btn-accent btn-block">Create Account &amp; Enter</button>
       </form>
     </div>
   </div>
 
-  <!-- ==================== MODAL: CREATE NEW GAME WIZARD ==================== -->
+  <!-- Create Competition Wizard -->
   <div id="modalCreateGame" class="modal-backdrop hidden">
     <div class="modal-card modal-lg">
       <div class="modal-header">
-        <div>
-          <h3>Create a New Trading Competition</h3>
-          <p class="muted-xs">Set cash, margin/leverage, and rules once — every student who joins starts with identical conditions.</p>
-        </div>
+        <div><h3>Create a New Trading Competition</h3><p class="muted-xs">Lock starting cash, margin/leverage, and rules once — every student starts equal.</p></div>
         <button class="close-btn" data-close="modalCreateGame">×</button>
       </div>
-
-      <form id="createGameForm" class="wizard-form">
+      <form id="createGameForm">
         <div class="wizard-section">
-          <h4>1. Game Identity &amp; Timeframe</h4>
+          <h4>1. Competition Identity &amp; Timeframe</h4>
           <div class="wizard-grid-2">
-            <div class="field-group">
-              <label>Game Name *</label>
-              <input id="cgName" type="text" required placeholder="e.g. Huijia Investment Club — Spring Sprint" />
-            </div>
-            <div class="field-group">
-              <label>Custom Join Code <span class="muted-xs">(blank = auto)</span></label>
-              <input id="cgJoinCode" type="text" maxlength="12" placeholder="e.g. HUIJIA27" />
-            </div>
+            <div class="field-group"><label>Game Name *</label><input id="cgName" type="text" required placeholder="e.g. Huijia Investment Club — Spring Sprint" /></div>
+            <div class="field-group"><label>Custom Join Code (blank = auto)</label><input id="cgJoinCode" type="text" maxlength="12" placeholder="e.g. HUIJIA27" /></div>
           </div>
-          <div class="field-group">
-            <label>Description</label>
-            <input id="cgDesc" type="text" placeholder="Short note about goals, prizes, or class expectations..." />
-          </div>
+          <div class="field-group"><label>Description</label><input id="cgDesc" type="text" placeholder="Goals, grading notes, or club focus..." /></div>
           <div class="wizard-grid-3">
-            <div class="field-group">
-              <label>Start Date &amp; Time</label>
-              <input id="cgStartAt" type="datetime-local" required />
-            </div>
-            <div class="field-group">
-              <label>End Date &amp; Time</label>
-              <input id="cgEndAt" type="datetime-local" required />
-            </div>
-            <div class="field-group">
-              <label>Visibility</label>
-              <select id="cgVisibility">
-                <option value="private">Private (Join Code)</option>
-                <option value="public">Public (Listed for All)</option>
-              </select>
-            </div>
+            <div class="field-group"><label>Start Date &amp; Time</label><input id="cgStartAt" type="datetime-local" required /></div>
+            <div class="field-group"><label>End Date &amp; Time</label><input id="cgEndAt" type="datetime-local" required /></div>
+            <div class="field-group"><label>Visibility</label><select id="cgVisibility"><option value="private">Private (Join Code)</option><option value="public">Public</option></select></div>
           </div>
         </div>
 
@@ -687,7 +1001,7 @@
               <label>Max Leverage / Margin</label>
               <select id="cgMaxLev">
                 <option value="1">1× — Cash Only (No Margin)</option>
-                <option value="2">2× — Standard Margin (Investopedia Style)</option>
+                <option value="2">2× — Standard Margin (Investopedia)</option>
                 <option value="3">3× — Moderate Perp Leverage</option>
                 <option value="5" selected>5× — Club Perp Challenge</option>
                 <option value="10">10× — Advanced Leverage</option>
@@ -697,7 +1011,7 @@
             <div class="field-group">
               <label>Margin Mode</label>
               <select id="cgMarginMode">
-                <option value="isolated" selected>Isolated (Per-Position Risk — Recommended)</option>
+                <option value="isolated" selected>Isolated (Per-Position — Recommended)</option>
                 <option value="cross">Cross (Shared Account Collateral)</option>
               </select>
             </div>
@@ -705,46 +1019,22 @@
         </div>
 
         <div class="wizard-section">
-          <h4>3. Trading Rules &amp; Guardrails</h4>
+          <h4>3. Trading Rules &amp; Compliance Scope</h4>
           <div class="wizard-grid-3">
-            <div class="field-group">
-              <label>Max Single-Position Limit</label>
-              <select id="cgMaxPosPct">
-                <option value="25">25% of Equity</option>
-                <option value="50" selected>50% of Equity (Investopedia Default)</option>
-                <option value="75">75% of Equity</option>
-                <option value="100">100% (No Cap)</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label>Trading Fee</label>
-              <select id="cgFeeBps">
-                <option value="0">0% (Commission-Free)</option>
-                <option value="5" selected>0.05% (5 bps — Realistic Perp)</option>
-                <option value="10">0.10% (10 bps)</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label>Pre-Trade Rationale (Journal)</label>
-              <select id="cgRationale">
-                <option value="off">Off</option>
-                <option value="optional" selected>Optional</option>
-                <option value="required">Required on Every Entry</option>
-              </select>
-            </div>
+            <div class="field-group"><label>Max Single-Position Limit</label><select id="cgMaxPosPct"><option value="25">25% of Equity</option><option value="50" selected>50% of Equity</option><option value="75">75% of Equity</option><option value="100">100% (No Cap)</option></select></div>
+            <div class="field-group"><label>Trading Fee</label><select id="cgFeeBps"><option value="0">0% (Fee-Free)</option><option value="5" selected>0.05% (5 bps)</option><option value="10">0.10% (10 bps)</option></select></div>
+            <div class="field-group"><label>Trade Thesis / Rationale</label><select id="cgRationale"><option value="off">Off</option><option value="optional" selected>Optional</option><option value="required">Required on Every Entry</option></select></div>
           </div>
-
-          <div class="checkbox-grid">
+          <div class="checkbox-grid" style="margin-bottom:8px;">
             <label class="check-item"><input type="checkbox" id="cgShorting" checked /> Allow Short Selling</label>
             <label class="check-item"><input type="checkbox" id="cgLimits" checked /> Allow Limit &amp; Stop Orders</label>
-            <label class="check-item"><input type="checkbox" id="cgFunding" checked /> Apply Real Hourly Funding Rates</label>
+            <label class="check-item"><input type="checkbox" id="cgFunding" checked /> Apply Live 1h Funding Rates</label>
             <label class="check-item"><input type="checkbox" id="cgShowHoldings" /> Show Holdings on Leaderboard</label>
-            <label class="check-item"><input type="checkbox" id="cgAllowReset" /> Allow Students to Reset Account</label>
-            <label class="check-item"><input type="checkbox" id="cgJoinAsPlayer" checked /> Enroll Me as a Player Too</label>
+            <label class="check-item"><input type="checkbox" id="cgAllowReset" /> Allow Student Self-Reset</label>
+            <label class="check-item"><input type="checkbox" id="cgJoinAsPlayer" checked /> Enroll Me as Player Too</label>
           </div>
-
-          <div class="field-group" style="margin-top:10px;">
-            <label>Allowed 24/7 Educational Asset Categories <span class="muted-xs">(Cryptocurrencies excluded for school compliance)</span></label>
+          <div class="field-group">
+            <label>Allowed Asset Categories <span class="muted-xs">(Cryptocurrencies strictly excluded)</span></label>
             <div class="checkbox-grid">
               <label class="check-item"><input type="checkbox" class="cg-cat" value="stock" checked /> US &amp; Asian Stocks</label>
               <label class="check-item"><input type="checkbox" class="cg-cat" value="index" checked /> Indices &amp; ETFs</label>
@@ -753,7 +1043,6 @@
             </div>
           </div>
         </div>
-
         <div id="cgError" class="form-error"></div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close="modalCreateGame">Cancel</button>
@@ -763,108 +1052,81 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: EDIT SL / TP ==================== -->
+  <!-- Edit SL / TP Modal -->
   <div id="modalRiskEdit" class="modal-backdrop hidden">
     <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="riskModalTitle">Edit Stop-Loss / Take-Profit</h3>
-        <button class="close-btn" data-close="modalRiskEdit">×</button>
-      </div>
-      <form id="riskEditForm" class="modal-form">
+      <div class="modal-header"><h3 id="riskModalTitle">Edit SL / TP</h3><button class="close-btn" data-close="modalRiskEdit">×</button></div>
+      <form id="riskEditForm">
         <input type="hidden" id="riskPosId" />
-        <p id="riskPosInfo" class="muted-xs"></p>
-        <div class="field-group">
-          <label>Stop-Loss Price (leave blank to clear)</label>
-          <input id="riskSlInput" type="number" step="any" placeholder="Stop-Loss price" />
-        </div>
-        <div class="field-group">
-          <label>Take-Profit Price (leave blank to clear)</label>
-          <input id="riskTpInput" type="number" step="any" placeholder="Take-Profit price" />
-        </div>
+        <p id="riskPosInfo" class="muted-xs" style="margin-bottom:8px;"></p>
+        <div class="field-group"><label>Stop-Loss Price (blank to clear)</label><input id="riskSlInput" type="number" step="any" /></div>
+        <div class="field-group"><label>Take-Profit Price (blank to clear)</label><input id="riskTpInput" type="number" step="any" /></div>
         <div id="riskEditError" class="form-error"></div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" data-close="modalRiskEdit">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Risk Targets</button>
-        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-ghost" data-close="modalRiskEdit">Cancel</button><button type="submit" class="btn btn-accent">Save Targets</button></div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== MODAL: SERVER / GITHUB PAGES SETTINGS ==================== -->
+  <!-- Settings Modal -->
   <div id="modalSettings" class="modal-backdrop hidden">
     <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3>Connection &amp; Display Settings</h3>
-        <button class="close-btn" data-close="modalSettings">×</button>
+      <div class="modal-header"><h3>Connection &amp; Data Settings</h3><button class="close-btn" data-close="modalSettings">×</button></div>
+      <div class="field-group"><label>Active Mode</label><div id="settingsModeReadout" class="badge badge-active">Detecting…</div></div>
+      <div class="field-group">
+        <label>Multiplayer Classroom Server URL <span class="muted-xs">(optional)</span></label>
+        <input id="settingsServerUrl" type="url" placeholder="e.g. https://marketarena-sg.fly.dev" />
+        <span class="muted-xs">Leave blank for local server or GitHub Pages Sandbox mode.</span>
       </div>
-      <div class="modal-form">
-        <div class="field-group">
-          <label>Current Mode</label>
-          <div id="settingsModeReadout" class="badge badge-active">Detecting…</div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="btnLogout" class="btn btn-ghost hidden">Sign Out</button>
+          <button type="button" id="btnDeleteAccount" class="btn btn-danger">Delete My Data</button>
         </div>
-        <div class="field-group">
-          <label>Multiplayer Server URL <span class="muted-xs">(for GitHub Pages frontend)</span></label>
-          <input id="settingsServerUrl" type="url" placeholder="e.g. https://marketarena-sg.fly.dev (blank = auto)" />
-          <span class="muted-xs">Leave blank when running locally with <code>npm start</code> or using static GitHub Pages Sandbox mode.</span>
-        </div>
-        <div class="modal-footer" style="justify-content:space-between;">
-          <div style="display:flex;gap:6px;">
-            <button type="button" id="btnLogout" class="btn btn-ghost hidden">Sign Out</button>
-            <button type="button" id="btnDeleteAccount" class="btn btn-danger">Delete My Data</button>
-          </div>
-          <button type="button" id="btnSaveSettings" class="btn btn-primary">Save &amp; Reconnect</button>
-        </div>
+        <button type="button" id="btnSaveSettings" class="btn btn-accent">Save &amp; Reconnect</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== MODAL: BILINGUAL EDUCATIONAL & CHINA COMPLIANCE NOTICE ==================== -->
+  <!-- Bilingual Educational & China Compliance Gate -->
   <div id="modalLegal" class="modal-backdrop hidden">
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>
           <h3>Educational Simulation Notice &amp; Compliance / 教学模拟与合规声明</h3>
-          <p class="muted-xs">MarketArena — Non-Profit Classroom &amp; Investment Club Paper Trading Simulator</p>
+          <p class="muted-xs">MarketArena — Non-Profit Classroom &amp; Investment Club Paper Trading Terminal</p>
         </div>
         <button class="close-btn" data-close="modalLegal">×</button>
       </div>
-      <div class="legal-body">
-        <div class="legal-cols">
-          <div class="legal-col">
-            <h4>English Summary</h4>
-            <ul>
-              <li><strong>Virtual Funds Only (No Real Money):</strong> Every balance, trade, leverage setting, and leaderboard score is 100% simulated for education with zero monetary value. No deposits, payments, wallets, or cash prizes.</li>
-              <li><strong>Not Financial Advice or a Brokerage:</strong> MarketArena does not execute real orders or provide investment advice.</li>
-              <li><strong>No Cryptocurrency Services:</strong> All cryptocurrency and virtual-currency contracts are strictly excluded.</li>
-              <li><strong>Student Privacy First:</strong> Use classroom nicknames only — no real legal IDs, phone numbers, or emails are collected.</li>
-            </ul>
-          </div>
-          <div class="legal-col">
-            <h4>中文教学与合规摘要</h4>
-            <ul>
-              <li><strong>仅限虚拟教学资金（无真实资金）：</strong>所有账户资金、杠杆、保证金与排名均为纯教学模拟数据，不具备任何真实货币价值，不支持真实充值、提现或现金奖励。</li>
-              <li><strong>非券商、非投资建议：</strong>平台不构成任何证券咨询、投资建议或真实交易通道。</li>
-              <li><strong>不含虚拟货币交易：</strong>为严格遵守监管及校园合规要求，平台已全面屏蔽并排除所有加密货币与虚拟代币合约。</li>
-              <li><strong>学生隐私最小化保护：</strong>仅使用课堂昵称参与，不收集真实证件号、手机号或邮箱，并支持随时一键删除数据。</li>
-            </ul>
-          </div>
+      <div class="legal-cols">
+        <div class="legal-col">
+          <h4>English Summary</h4>
+          <ul>
+            <li><strong>Virtual Funds Only (No Real Money):</strong> Every balance, trade, leverage setting, and leaderboard rank is 100% simulated for education with zero monetary value.</li>
+            <li><strong>Not a Brokerage or Financial Advice:</strong> No real orders, wallets, deposits, or cash prizes.</li>
+            <li><strong>No Cryptocurrency Services:</strong> All cryptocurrency and virtual-currency contracts are strictly excluded.</li>
+            <li><strong>Student Privacy (PIPL-Aligned):</strong> Classroom nicknames only — zero legal IDs, phone numbers, or emails collected.</li>
+          </ul>
         </div>
-        <div class="legal-links">
-          <a href="terms.html" target="_blank" rel="noopener">Full Disclaimer &amp; Terms of Use (条款全文)</a>
-          <span>·</span>
-          <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy &amp; Data Protection (隐私政策)</a>
+        <div class="legal-col">
+          <h4>中文教学与合规摘要</h4>
+          <ul>
+            <li><strong>仅限虚拟教学资金（无真实资金）：</strong>所有余额、保证金、杠杆与排名均为教学模拟数据，无任何真实货币价值。</li>
+            <li><strong>非券商、非投资建议：</strong>不支持真实交易、充值、提现或任何有价奖品。</li>
+            <li><strong>不含虚拟货币服务：</strong>严格遵守监管及校园合规要求，全面屏蔽并排除所有加密货币及虚拟代币合约。</li>
+            <li><strong>学生隐私最小化保护：</strong>仅使用课堂昵称，不收集真实证件号、手机号或邮箱，支持随时一键删除数据。</li>
+          </ul>
         </div>
       </div>
+      <div class="legal-links">
+        <a href="terms.html" target="_blank" rel="noopener">Full Disclaimer &amp; Terms (条款全文)</a>
+        <span>·</span>
+        <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy (隐私政策)</a>
+      </div>
       <div class="modal-footer">
-        <button type="button" id="btnAcceptLegal" class="btn btn-accent">I Understand — Enter Educational Simulator / 我已知晓并进入教学模拟</button>
+        <button type="button" id="btnAcceptLegal" class="btn btn-accent">I Understand — Enter Simulator / 我已知晓并进入教学模拟</button>
       </div>
     </div>
   </div>
-
-  <footer class="app-footer">
-    <span><strong>MarketArena</strong> · Non-Profit Educational Paper Trading Simulator · Virtual Funds Only (No Real Money, No Crypto) · 仅限教学模拟（无真实资金）</span>
-    <span><a href="terms.html" target="_blank" rel="noopener">Terms / 条款</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy / 隐私</a> · © 2026 Matthew Quinn</span>
-  </footer>
 
   <div id="toast" class="toast hidden"></div>
 
@@ -873,6 +1135,8 @@
   <script src="vendor/chart.js"></script>
   <script src="sandboxEngine.js"></script>
   <script src="api.js"></script>
+  <script src="toolsPanel.js"></script>
+  <script src="insightsPanel.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

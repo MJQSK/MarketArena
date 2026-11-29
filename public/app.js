@@ -1,6 +1,20 @@
-/* MarketArena Frontend Application Controller */
+/* MarketArena v2.0 — HyperStocks-Grade Master Application Controller
+   7 Stages: Trade Terminal (16 Indicators, 17 Drawing Tools, Multi-Asset Compare, Depth Heatbar Book, Paper-Perp Ticket),
+   2x2 Multi-Chart Grid, Live Stock Insights, Portfolio Bento Analytics (Hover Curve, Donut, P/L Bars),
+   5-Calculator Trading Tools, Competitive Leaderboard & Podium, and Host Command Center */
 (function (global) {
   const api = new global.MarketArenaApi();
+  const COMPARE_PALETTE = ['#38bdf8', '#f472b6', '#fbbf24', '#a78bfa', '#fb923c', '#22d3ee', '#e879f9', '#4ade80', '#f87171'];
+
+  const RANGE_TO_INTERVAL = {
+    '1D': { interval: '5m', bars: 288 },
+    '5D': { interval: '15m', bars: 320 },
+    '1M': { interval: '1h', bars: 320 },
+    '3M': { interval: '4h', bars: 300 },
+    '6M': { interval: '1d', bars: 180 },
+    '1Y': { interval: '1d', bars: 365 },
+    'ALL': { interval: '1w', bars: 240 },
+  };
 
   const state = {
     user: null,
@@ -14,15 +28,27 @@
     hostData: null,
     markets: [],
     marketsById: new Map(),
-    selectedSymbolId: 'xyz:NVDA',
+    watchlist: new Set(JSON.parse(localStorage.getItem('ma_watchlist_v2') || '["xyz:NVDA","xyz:AAPL","xyz:BABA","xyz:SP500"]')),
+    alerts: JSON.parse(localStorage.getItem('ma_alerts_v2') || '{}'),
+    selectedSymbolId: localStorage.getItem('ma_selected_sym') || 'xyz:NVDA',
+    selectedCandles: [],
     tradeSide: 'long',
     orderType: 'market',
     tradeInterval: '15m',
+    tradeRange: '1D',
     tradeChartType: 'candles',
-    tradeCatFilter: 'all',
-    showDepth: false,
-    activeTab: 'portfolio',
+    indicators: { volume: true, ema20: true },
+    compareIds: [],
+    showBook: false,
+    sidebarCat: 'all',
+    sidebarSort: 'volume',
+    activeTab: 'trade',
+    pfPerfMode: 'pct',
     chart: null,
+    gridSymbols: ['xyz:NVDA', 'xyz:BABA', 'xyz:SP500', 'xyz:GOLD'],
+    gridCharts: [],
+    selectedGridIdx: 0,
+    toolsPanel: null,
     colorRegion: localStorage.getItem('ma_color_region') || 'us',
   };
 
@@ -31,14 +57,12 @@
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
-
   function fmtMoney(n, showSign = false) {
     if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
     const v = Number(n);
     const sign = v < 0 ? '-' : showSign && v > 0 ? '+' : '';
     return `${sign}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
-
   function fmtPx(n) {
     if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
     const v = Number(n);
@@ -47,14 +71,11 @@
     if (abs >= 1) return `$${v.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
     return `$${v.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 5 })}`;
   }
-
   function fmtPct(n, showSign = true) {
     if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
     const v = Number(n);
-    const sign = showSign && v > 0 ? '+' : '';
-    return `${sign}${v.toFixed(2)}%`;
+    return `${showSign && v > 0 ? '+' : ''}${v.toFixed(2)}%`;
   }
-
   function fmtCompactUsd(n) {
     const v = Number(n || 0);
     if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
@@ -62,20 +83,17 @@
     if (v >= 1e3) return `$${(v / 1e3).toFixed(0)}K`;
     return `$${v.toFixed(0)}`;
   }
-
   function fmtTime(ts) {
     if (!ts) return '—';
     return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
-
   function fmtCountdown(endAt) {
     const diff = endAt - Date.now();
     if (diff <= 0) return 'Ended';
     const d = Math.floor(diff / 86_400_000);
     const h = Math.floor((diff % 86_400_000) / 3_600_000);
     const m = Math.floor((diff % 3_600_000) / 60_000);
-    if (d > 0) return `${d}d ${h}h left`;
-    return `${h}h ${m}m left`;
+    return d > 0 ? `${d}d ${h}h left` : `${h}h ${m}m left`;
   }
 
   let toastTimer = null;
@@ -91,28 +109,45 @@
   function applyColorRegion() {
     document.body.classList.toggle('color-asia', state.colorRegion === 'asia');
     $('colorModeLabel').textContent = state.colorRegion === 'asia' ? 'ASIA' : 'US';
-    if (state.chart) state.chart.resize();
+    state.chart?.resize();
+    state.gridCharts.forEach((c) => c?.resize());
+    if (state.portfolio && state.activeTab === 'portfolio') renderPortfolio();
   }
 
   function getActiveGame() {
     return state.games.find((g) => g.id === state.activeGameId) || state.games[0] || null;
   }
-
   function getSelectedMarket() {
     return state.marketsById.get(state.selectedSymbolId) || state.markets[0] || null;
   }
+  function closeAllPopovers() {
+    ['indicatorsPopover', 'drawingToolsPopover', 'comparePopover', 'alertPopover'].forEach((id) => $(id)?.classList.add('hidden'));
+  }
+  function openModal(id) { $(id)?.classList.remove('hidden'); }
+  function closeModal(id) { $(id)?.classList.add('hidden'); }
 
   function setActiveTab(tab) {
     state.activeTab = tab;
-    document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+    closeAllPopovers();
+    $('mainSidebar')?.classList.remove('mobile-open');
+    document.querySelectorAll('#mainNav .seg-btn, #mobileNav .mob-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.stage').forEach((s) => s.classList.toggle('hidden', s.id !== `stage-${tab}`));
+
     if (tab === 'trade') {
-      ensureTradeChart();
+      ensureMainChart();
       setTimeout(() => state.chart?.resize(), 30);
       loadSelectedCandles();
+      if (state.showBook) loadOrderBook();
       updateTicketPreview();
+    } else if (tab === 'grid') {
+      initMultiGrid();
+    } else if (tab === 'insights') {
+      renderInsightsView();
     } else if (tab === 'portfolio') {
       refreshPortfolio();
+    } else if (tab === 'tools') {
+      state.toolsPanel?.syncFromContext(true);
+      state.toolsPanel?.recalculate();
     } else if (tab === 'games') {
       refreshLeaderboard();
     } else if (tab === 'host') {
@@ -120,20 +155,16 @@
     }
   }
 
-  function openModal(id) { $(id).classList.remove('hidden'); }
-  function closeModal(id) { $(id).classList.add('hidden'); }
-
   function updateAuthButton() {
     const btn = $('btnAuthAction');
-    const logoutBtn = $('btnLogout');
     if (state.user) {
-      btn.textContent = `${state.user.displayName}${state.user.role === 'host' ? ' · Host' : ''}`;
+      btn.textContent = `${state.user.displayName}`;
       btn.className = 'btn btn-ghost btn-sm';
-      logoutBtn.classList.toggle('hidden', api.mode === 'sandbox');
+      $('btnLogout').classList.toggle('hidden', api.mode === 'sandbox');
     } else {
       btn.textContent = 'Sign In';
-      btn.className = 'btn btn-primary btn-sm';
-      logoutBtn.classList.add('hidden');
+      btn.className = 'btn btn-accent btn-sm';
+      $('btnLogout').classList.add('hidden');
     }
   }
 
@@ -142,371 +173,85 @@
     const txt = $('feedPillText');
     if (state.marketMode === 'live') {
       pill.classList.remove('demo');
-      txt.textContent = api.mode === 'sandbox' ? 'LIVE 24/7 · Sandbox' : 'LIVE 24/7 · Market Feed';
+      txt.textContent = api.mode === 'sandbox' ? 'LIVE 24/7 · Sandbox' : 'LIVE 24/7';
+      $('chartSourceBadge').textContent = '24/7 Live Educational Market Feed';
     } else {
       pill.classList.add('demo');
-      txt.textContent = '24/7 Classroom Sim Feed';
+      txt.textContent = '24/7 Sim Feed';
+      $('chartSourceBadge').textContent = '24/7 Classroom Simulated Market Feed';
     }
     $('sandboxBanner').classList.toggle('hidden', api.mode !== 'sandbox');
     $('settingsModeReadout').textContent =
       api.mode === 'server'
-        ? `Connected to Multiplayer Server (${api.baseUrl || window.location.origin})`
+        ? `Connected to Classroom Server (${api.baseUrl || window.location.origin})`
         : 'Static GitHub Pages Sandbox Mode (Local Browser)';
   }
 
-  async function loadMarkets() {
-    const res = await api.getMarkets();
-    state.marketMode = res.mode || 'demo';
-    state.markets = res.markets || [];
-    state.marketsById = new Map(state.markets.map((m) => [m.id, m]));
-    if (!state.marketsById.has(state.selectedSymbolId) && state.markets.length > 0) {
-      const nvda = state.markets.find((m) => m.ticker === 'NVDA') || state.markets[0];
-      state.selectedSymbolId = nvda.id;
-    }
-    updateFeedBadge();
-    renderTradeMarketList();
-    renderMarketsTable();
-    renderTradeAssetHeader();
-    updateTicketPreview();
-  }
-
-  async function loadGames() {
-    const res = await api.listGames();
-    state.games = res.games || [];
-    if (state.games.length > 0) {
-      if (!state.games.some((g) => g.id === state.activeGameId)) {
-        const joined = state.games.find((g) => g.isJoined) || state.games[0];
-        state.activeGameId = joined.id;
-      }
-      localStorage.setItem('ma_active_game', state.activeGameId);
-    } else {
-      state.activeGameId = '';
-    }
-    renderGameSelector();
-    renderGamesList();
-    const g = getActiveGame();
-    $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
-  }
-
-  function renderGameSelector() {
-    const sel = $('activeGameSelect');
-    const pill = $('gameCountdownPill');
-    if (state.games.length === 0) {
-      sel.innerHTML = '<option value="">No Games Yet</option>';
-      pill.classList.add('hidden');
+  function updateTitlebarBanner() {
+    const acct = state.portfolio?.account;
+    if (!acct) {
+      $('tbEquity').textContent = '—';
+      $('tbReturn').textContent = '—';
+      $('tbBuyingPower').textContent = '—';
+      $('tbRank').textContent = '#—';
       return;
     }
-    sel.innerHTML = state.games
-      .map((g) => `<option value="${esc(g.id)}" ${g.id === state.activeGameId ? 'selected' : ''}>${esc(g.name)} (${esc(g.joinCode)})</option>`)
-      .join('');
-    const cur = getActiveGame();
-    if (cur) {
-      pill.textContent = cur.status === 'active' ? fmtCountdown(cur.endAt) : cur.status.toUpperCase();
-      pill.classList.remove('hidden');
-    }
-  }
-
-  async function refreshPortfolio() {
-    const game = getActiveGame();
-    if (!game || !state.user || !game.isJoined) {
-      $('portfolioNoGame').classList.remove('hidden');
-      $('portfolioContent').classList.add('hidden');
-      return;
-    }
-    try {
-      const data = await api.getPortfolio(game.id);
-      state.portfolio = data;
-      $('portfolioNoGame').classList.add('hidden');
-      $('portfolioContent').classList.remove('hidden');
-      renderPortfolio();
-      renderTickerPositionStrip();
-      updateTicketRulesAndMax();
-      updateTicketPreview();
-    } catch (err) {
-      $('portfolioNoGame').classList.remove('hidden');
-      $('portfolioContent').classList.add('hidden');
-    }
-  }
-
-  function renderPortfolio() {
-    const pf = state.portfolio;
-    if (!pf) return;
-    const { game, account, openOrders, trades, snapshots } = pf;
-
-    $('pfGameTitle').textContent = game.name;
-    const statusBadge = $('pfGameStatusBadge');
-    statusBadge.textContent = game.status.toUpperCase();
-    statusBadge.className = `badge badge-${game.status === 'active' ? 'active' : game.status === 'paused' ? 'paused' : 'ended'}`;
-
-    const codeBadge = $('pfJoinCodeBadge');
-    codeBadge.textContent = `JOIN CODE: ${game.joinCode}`;
-    codeBadge.onclick = () => {
-      navigator.clipboard?.writeText(game.joinCode);
-      showToast(`Copied join code: ${game.joinCode}`);
-    };
-
-    const ruleBits = [
-      `Start: ${fmtMoney(game.startingCash)}`,
-      game.marginEnabled ? `Up to ${game.maxLeverage}× (${game.marginMode})` : '1× Cash Only',
-      game.allowShorting ? 'Shorting ON' : 'Long Only',
-      `Max Pos: ${game.maxPositionPct}%`,
-      `Fee: ${(game.feeBps / 100).toFixed(2)}%`,
-      game.fundingEnabled ? '1h Funding ON' : 'Funding OFF',
-      `Ends: ${fmtTime(game.endAt)}`,
-    ];
-    $('pfGameRuleStrip').textContent = ruleBits.join('  ·  ');
-    $('btnResetMyAccount').classList.toggle('hidden', !game.allowReset);
-
-    // KPIs
-    $('kpiEquity').textContent = fmtMoney(account.equity);
-    $('kpiEquitySub').textContent = `Start: ${fmtMoney(account.startingCash)}`;
-
-    const retEl = $('kpiReturnPct');
-    retEl.textContent = fmtPct(account.totalReturnPct);
-    retEl.className = `kpi-val ${account.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}`;
-    $('kpiReturnDollar').textContent = fmtMoney(account.totalReturnDollar, true);
-
-    $('kpiCash').textContent = fmtMoney(account.cashBalance);
-    $('kpiMarginUsed').textContent = `Margin used: ${fmtMoney(account.marginUsed)} (${account.marginUsagePct.toFixed(0)}%)`;
-
-    $('kpiBuyingPower').textContent = fmtMoney(account.buyingPower);
-    $('kpiMaxLevSub').textContent = `Eff. Lev: ${account.effectiveLeverage.toFixed(2)}× / Max ${game.maxLeverage}×`;
-
-    const unEl = $('kpiUnrealized');
-    unEl.textContent = fmtMoney(account.totalUnrealizedPnl, true);
-    unEl.className = `kpi-val ${account.totalUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val'}`;
-    $('kpiRealized').textContent = `Realized: ${fmtMoney(account.realizedPnl, true)}`;
-
-    // Rank from leaderboard cache if available
+    $('tbEquity').textContent = fmtMoney(acct.equity);
+    const retEl = $('tbReturn');
+    retEl.textContent = `${fmtPct(acct.totalReturnPct)} (${fmtMoney(acct.totalReturnDollar, true)})`;
+    retEl.className = `pb-pnl ${acct.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}`;
+    $('tbBuyingPower').textContent = fmtCompactUsd(acct.buyingPower);
     const myLb = state.leaderboardData?.leaderboard?.find((r) => r.userId === state.user?.id);
-    $('kpiRank').textContent = myLb ? `#${myLb.rank} / ${state.leaderboardData.leaderboard.length}` : '#—';
-    $('kpiStatsSub').textContent = `${account.tradeCount} trades · Max DD ${account.maxDrawdownPct.toFixed(1)}%`;
-
-    // Open Positions
-    $('posCountChip').textContent = account.positions.length;
-    const posBody = $('positionsTableBody');
-    if (account.positions.length === 0) {
-      posBody.innerHTML = '<tr><td colspan="10" class="empty-cell">No open positions yet. Click <strong>Place a Trade →</strong> to open your first 24/7 paper perpetual!</td></tr>';
-    } else {
-      posBody.innerHTML = account.positions
-        .map((p) => {
-          const pnlCls = p.netUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val';
-          const sltp = `${p.stopLoss ? fmtPx(p.stopLoss) : '—'} / ${p.takeProfit ? fmtPx(p.takeProfit) : '—'}`;
-          return `
-            <tr>
-              <td><strong style="cursor:pointer;color:var(--accent)" data-jump-sym="${esc(p.symbolId)}">${esc(p.ticker)}</strong><div class="muted-xs">${esc(p.companyName)}</div></td>
-              <td><span class="badge badge-${p.side}">${p.side.toUpperCase()}</span> <span class="muted-xs">${Number(p.leverage).toFixed(1)}×</span></td>
-              <td class="num">${Number(p.qty).toFixed(p.qty < 1 ? 4 : 2)}</td>
-              <td class="num">${fmtPx(p.entryPrice)}</td>
-              <td class="num">${fmtPx(p.markPrice)}</td>
-              <td class="num">${fmtMoney(p.allocatedMargin)}</td>
-              <td class="num ${pnlCls}"><strong>${fmtMoney(p.netUnrealizedPnl, true)}</strong><div class="muted-xs ${pnlCls}">${fmtPct(p.roePct)}</div></td>
-              <td class="num warn-text">${p.estLiqPrice ? fmtPx(p.estLiqPrice) : '—'}</td>
-              <td class="num muted-xs">${sltp}</td>
-              <td class="right">
-                <div class="row-actions">
-                  <button class="btn btn-xs btn-ghost" data-edit-risk="${esc(p.id)}">SL/TP</button>
-                  <button class="btn btn-xs btn-ghost" data-close-pos="${esc(p.id)}" data-ratio="0.5">50%</button>
-                  <button class="btn btn-xs btn-danger" data-close-pos="${esc(p.id)}" data-ratio="1">Close</button>
-                </div>
-              </td>
-            </tr>`;
-        })
-        .join('');
-    }
-
-    // Open Orders
-    $('openOrdersChip').textContent = openOrders.length;
-    const ordBody = $('openOrdersTableBody');
-    if (openOrders.length === 0) {
-      ordBody.innerHTML = '<tr><td colspan="5" class="empty-cell">No pending limit or stop orders.</td></tr>';
-    } else {
-      ordBody.innerHTML = openOrders
-        .map(
-          (o) => `
-          <tr>
-            <td><strong>${esc(o.ticker)}</strong></td>
-            <td><span class="badge badge-${o.side}">${esc(o.order_type)} ${esc(o.side)}</span></td>
-            <td class="num">${fmtPx(o.limit_price || o.stop_price)}</td>
-            <td class="num">${Number(o.qty).toFixed(2)} · ${Number(o.leverage).toFixed(1)}×</td>
-            <td class="right"><button class="btn btn-xs btn-danger" data-cancel-order="${esc(o.id)}">Cancel</button></td>
-          </tr>`
-        )
-        .join('');
-    }
-
-    // Trade History
-    const trBody = $('tradesTableBody');
-    if (trades.length === 0) {
-      trBody.innerHTML = '<tr><td colspan="9" class="empty-cell">No completed trades yet.</td></tr>';
-    } else {
-      trBody.innerHTML = trades
-        .map((t) => {
-          const pnlCls = t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : '';
-          return `
-            <tr>
-              <td class="muted-xs">${fmtTime(t.created_at)}</td>
-              <td><strong>${esc(t.ticker)}</strong></td>
-              <td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)} ${esc(t.side)}</span> <span class="muted-xs">${Number(t.leverage).toFixed(1)}×</span></td>
-              <td class="num">${Number(t.qty).toFixed(t.qty < 1 ? 4 : 2)}</td>
-              <td class="num">${fmtPx(t.price)}</td>
-              <td class="num">${fmtMoney(t.notional)}</td>
-              <td class="num muted-xs">${fmtMoney(t.fee)}</td>
-              <td class="num ${pnlCls}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '—'}</td>
-              <td class="rationale-cell">${esc(t.rationale || '—')}</td>
-            </tr>`;
-        })
-        .join('');
-    }
-
-    drawEquityCurve(snapshots, game.startingCash, account.equity);
+    $('tbRank').textContent = myLb ? `#${myLb.rank}/${state.leaderboardData.leaderboard.length}` : '#—';
   }
 
-  function drawEquityCurve(snapshots, startCash, currentEquity) {
-    const canvas = $('equityCurveCanvas');
-    if (!canvas) return;
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(260, rect.width);
-    const h = Math.max(180, rect.height);
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
-
-    const pts = (snapshots || []).map((s) => ({ t: s.recorded_at, v: Number(s.equity) }));
-    if (pts.length === 0) pts.push({ t: Date.now() - 60_000, v: startCash });
-    pts.push({ t: Date.now(), v: currentEquity });
-
-    const vals = pts.map((p) => p.v).concat([startCash]);
-    let minV = Math.min(...vals);
-    let maxV = Math.max(...vals);
-    if (maxV - minV < startCash * 0.01) {
-      minV -= startCash * 0.01;
-      maxV += startCash * 0.01;
-    }
-
-    const pad = { l: 64, r: 14, t: 14, b: 24 };
-    const pw = w - pad.l - pad.r;
-    const ph = h - pad.t - pad.b;
-    const xOf = (i) => pad.l + (i / Math.max(1, pts.length - 1)) * pw;
-    const yOf = (v) => pad.t + ph - ((v - minV) / (maxV - minV)) * ph;
-
-    // Grid & Baseline
-    ctx.strokeStyle = 'rgba(148,163,184,0.12)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 3; i++) {
-      const y = pad.t + (ph / 3) * i;
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      const val = maxV - ((maxV - minV) / 3) * i;
-      ctx.fillStyle = '#64748b';
-      ctx.font = '10.5px ui-monospace, monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(fmtCompactUsd(val), pad.l - 8, y + 3);
-    }
-
-    // Starting cash dashed line
-    const yStart = yOf(startCash);
-    ctx.save();
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(148,163,184,0.4)';
-    ctx.beginPath(); ctx.moveTo(pad.l, yStart); ctx.lineTo(w - pad.r, yStart); ctx.stroke();
-    ctx.restore();
-
-    const isUp = currentEquity >= startCash;
-    const lineColor = getComputedStyle(document.body).getPropertyValue(isUp ? '--bull' : '--bear').trim() || '#00d395';
-
-    // Area fill
-    ctx.beginPath();
-    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(p.v)) : ctx.lineTo(xOf(i), yOf(p.v))));
-    ctx.lineTo(xOf(pts.length - 1), pad.t + ph);
-    ctx.lineTo(xOf(0), pad.t + ph);
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
-    grad.addColorStop(0, isUp ? 'rgba(0,211,149,0.22)' : 'rgba(255,77,109,0.22)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // Line
-    ctx.beginPath();
-    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(p.v)) : ctx.lineTo(xOf(i), yOf(p.v))));
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-  }
-
-  // ==================== TRADE TERMINAL ====================
-  function ensureTradeChart() {
-    if (state.chart || !global.HS?.InteractiveFinancialChart) return;
-    state.chart = new global.HS.InteractiveFinancialChart($('tradeChartHost'), {
-      compact: false,
-      onHover: (info) => {
-        if (!info || !info.candle) return;
-        const c = info.candle;
-        $('tradeOhlcHud').textContent = `O ${fmtPx(c.o)}  H ${fmtPx(c.h)}  L ${fmtPx(c.l)}  C ${fmtPx(c.c)}`;
-      },
-    });
-    state.chart.setIndicators({ volume: true, ema20: true });
-  }
-
-  async function loadSelectedCandles() {
-    const m = getSelectedMarket();
-    if (!m) return;
-    ensureTradeChart();
-    if (!state.chart) return;
-    state.chart.setIntervalName(state.tradeInterval);
-    state.chart.setChartType(state.tradeChartType);
-    state.chart.setBaseLabel(m.ticker);
-    try {
-      const res = await api.getCandles(m.id, state.tradeInterval);
-      if (res.candles && res.candles.length > 0) {
-        state.chart.setCandles(res.candles, { resetView: true });
-        syncChartPositionLines();
-      }
-    } catch (_) {}
-  }
-
-  function syncChartPositionLines() {
-    if (!state.chart || !state.portfolio) return;
-    const m = getSelectedMarket();
-    if (!m) return;
-    const pos = state.portfolio.account.positions.find((p) => p.symbolId === m.id || p.ticker === m.ticker);
-    const lines = [];
-    if (pos) {
-      lines.push({ price: pos.entryPrice, label: `ENTRY ${pos.side.toUpperCase()}`, color: '#38bdf8' });
-      if (pos.estLiqPrice) lines.push({ price: pos.estLiqPrice, label: 'EST. LIQ', color: '#fbbf24' });
-      if (pos.stopLoss) lines.push({ price: pos.stopLoss, label: 'STOP LOSS', color: '#ff4d6d' });
-      if (pos.takeProfit) lines.push({ price: pos.takeProfit, label: 'TAKE PROFIT', color: '#00d395' });
-    }
-    state.chart.setAlerts?.(lines);
-  }
-
-  function renderTradeMarketList() {
-    const q = ($('tradeSearchInput')?.value || '').trim().toLowerCase();
-    const cat = state.tradeCatFilter;
+  // ==================== SIDEBAR WATCHLIST & 24/7 EXPLORER ====================
+  function renderSidebarMarkets(flashMap = null) {
+    const q = ($('sidebarSearch')?.value || '').trim().toLowerCase();
+    const cat = state.sidebarCat;
+    const sort = state.sidebarSort;
     const game = getActiveGame();
     const allowedSet = game ? new Set(game.allowedCategories) : null;
+    const heldMap = new Map((state.portfolio?.account?.positions || []).map((p) => [p.symbolId, p]));
 
-    const list = state.markets.filter((m) => {
-      if (cat === 'asia' && m.region !== 'asia') return false;
-      else if (cat !== 'all' && cat !== 'asia' && m.category !== cat) return false;
+    let list = state.markets.filter((m) => {
+      if (cat === 'watchlist' && !state.watchlist.has(m.id)) return false;
+      else if (cat === 'asia' && m.region !== 'asia') return false;
+      else if (!['all', 'watchlist', 'asia'].includes(cat) && m.category !== cat) return false;
       if (q && !m.ticker.toLowerCase().includes(q) && !(m.companyName || '').toLowerCase().includes(q)) return false;
       return true;
     });
 
-    $('tradeMarketList').innerHTML = list
+    list = [...list].sort((a, b) => {
+      if (sort === 'change') return Math.abs(b.change24hPct) - Math.abs(a.change24hPct);
+      if (sort === 'price') return b.price - a.price;
+      if (sort === 'name') return a.ticker.localeCompare(b.ticker);
+      return b.dayNtlVlm - a.dayNtlVlm;
+    });
+
+    $('sidebarCountMeta').textContent = `${list.length} assets`;
+    $('sidebarMarketList').innerHTML = list
       .map((m) => {
         const disabled = allowedSet && !allowedSet.has(m.category);
         const cls = m.change24hPct >= 0 ? 'pos-val' : 'neg-val';
+        const starred = state.watchlist.has(m.id);
+        const pos = heldMap.get(m.id);
+        const flashDir = flashMap?.get(m.id);
+        const flashCls = flashDir === 'up' ? 'flash-up' : flashDir === 'down' ? 'flash-down' : '';
         return `
-          <div class="mkt-row ${m.id === state.selectedSymbolId ? 'active' : ''} ${disabled ? 'disabled' : ''}" data-select-sym="${esc(m.id)}">
-            <div class="mkt-row-left">
-              <span class="mkt-ticker">${esc(m.ticker)} ${m.region === 'asia' ? '<span class="muted-xs">ASIA</span>' : ''}</span>
-              <span class="mkt-name">${esc(m.companyName)}</span>
+          <div class="mkt-row ${m.id === state.selectedSymbolId ? 'active' : ''} ${disabled ? 'disabled' : ''} ${flashCls}" data-select-sym="${esc(m.id)}">
+            <div class="mkt-left">
+              <button class="star-mini ${starred ? 'starred' : ''}" data-star-sym="${esc(m.id)}" title="Watchlist">${starred ? '★' : '☆'}</button>
+              <div class="mkt-info">
+                <div class="mkt-ticker-line">
+                  <span class="mkt-ticker">${esc(m.ticker)}</span>
+                  ${pos ? `<span class="pos-pill-mini ${pos.side}">${pos.side === 'long' ? 'L' : 'S'} ${Number(pos.leverage).toFixed(0)}×</span>` : ''}
+                  ${m.region === 'asia' ? '<span class="region-dot">APAC</span>' : ''}
+                </div>
+                <span class="mkt-name">${esc(m.companyName)}</span>
+              </div>
             </div>
-            <div class="mkt-row-right">
+            <div class="mkt-right">
               <div class="mkt-px">${fmtPx(m.price)}</div>
               <div class="mkt-chg ${cls}">${fmtPct(m.change24hPct)}</div>
             </div>
@@ -515,6 +260,253 @@
       .join('');
   }
 
+  async function selectSymbol(symId) {
+    if (!state.marketsById.has(symId)) return;
+    if (state.activeTab === 'grid') {
+      state.gridSymbols[state.selectedGridIdx] = symId;
+      loadGridPane(state.selectedGridIdx);
+      return;
+    }
+    state.selectedSymbolId = symId;
+    localStorage.setItem('ma_selected_sym', symId);
+    renderSidebarMarkets();
+    renderTradeAssetHeader();
+    renderTickerPositionStrip();
+    updateTicketRulesAndMax();
+    updateTicketPreview();
+    renderAlertsBadge();
+    $('mainSidebar')?.classList.remove('mobile-open');
+
+    if (state.activeTab === 'trade') {
+      await loadSelectedCandles();
+      if (state.showBook) loadOrderBook();
+    } else if (state.activeTab === 'insights') {
+      await loadSelectedCandles(true);
+      renderInsightsView();
+    } else if (state.activeTab === 'tools') {
+      state.toolsPanel?.syncFromContext(true);
+      state.toolsPanel?.recalculate();
+    }
+  }
+
+  // ==================== MAIN PRO CHART + INDICATORS + DRAWINGS + COMPARE ====================
+  function ensureMainChart() {
+    if (state.chart || !global.HS?.InteractiveFinancialChart) return;
+    state.chart = new global.HS.InteractiveFinancialChart($('tradeChartHost'), {
+      compact: false,
+      onHover: (info) => {
+        if (!info || !info.candle) return;
+        const c = info.candle;
+        const chg = c.o > 0 ? ((c.c - c.o) / c.o) * 100 : 0;
+        $('tradeOhlcHud').innerHTML = `O <strong>${fmtPx(c.o)}</strong>  H <strong>${fmtPx(c.h)}</strong>  L <strong>${fmtPx(c.l)}</strong>  C <strong>${fmtPx(c.c)}</strong>  <span class="${chg >= 0 ? 'pos-val' : 'neg-val'}">(${fmtPct(chg)})</span>`;
+      },
+      onAutoScaleChange: (isAuto) => $('btnAutoScale')?.classList.toggle('active', isAuto),
+      onToolChange: (tool) => {
+        document.querySelectorAll('#drawingRail .draw-btn[data-tool], #drawingToolsPopover .draw-menu-item[data-tool]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tool === tool);
+        });
+      },
+      onDrawingsChange: (list) => {
+        const badge = $('drawCountBadge');
+        if (badge) {
+          badge.textContent = String(list.length);
+          badge.classList.toggle('hidden', list.length === 0);
+        }
+      },
+      onSelectionChange: (drawing) => {
+        $('drawingStyleBar')?.classList.toggle('hidden', !drawing);
+      },
+    });
+    state.chart.setIndicators(state.indicators);
+  }
+
+  async function loadSelectedCandles(silent = false) {
+    const m = getSelectedMarket();
+    if (!m) return;
+    if (!silent) ensureMainChart();
+    try {
+      const res = await api.getCandles(m.id, state.tradeInterval);
+      state.selectedCandles = res.candles || [];
+      if (state.chart && state.selectedCandles.length > 0) {
+        state.chart.setIntervalName(state.tradeInterval);
+        state.chart.setChartType(state.tradeChartType);
+        state.chart.setBaseLabel(m.ticker);
+        state.chart.setCandles(state.selectedCandles, { resetView: true });
+        syncChartLines();
+        if (state.compareIds.length > 0) refreshCompareSeries();
+      }
+    } catch (_) {}
+  }
+
+  function syncChartLines() {
+    if (!state.chart) return;
+    const m = getSelectedMarket();
+    if (!m) return;
+    const lines = [];
+    const pos = state.portfolio?.account?.positions?.find((p) => p.symbolId === m.id || p.ticker === m.ticker);
+    if (pos) {
+      lines.push({ price: pos.entryPrice, label: `ENTRY ${pos.side.toUpperCase()}`, color: '#38bdf8' });
+      if (pos.estLiqPrice) lines.push({ price: pos.estLiqPrice, label: 'EST. LIQ', color: '#fbbf24' });
+      if (pos.stopLoss) lines.push({ price: pos.stopLoss, label: 'STOP LOSS', color: '#ff4d6d' });
+      if (pos.takeProfit) lines.push({ price: pos.takeProfit, label: 'TAKE PROFIT', color: '#00d395' });
+    }
+    const symAlerts = state.alerts[m.id] || [];
+    for (const a of symAlerts) {
+      lines.push({ price: a.price, label: `ALERT ${a.dir === 'above' ? '▲' : '▼'}`, color: '#a78bfa' });
+    }
+    state.chart.setAlerts?.(lines);
+  }
+
+  function syncIndicatorUi() {
+    const activeCount = Object.values(state.indicators).filter(Boolean).length;
+    $('indCountBadge').textContent = String(activeCount);
+    document.querySelectorAll('#indicatorQuickBar [data-ind]').forEach((b) => b.classList.toggle('active', Boolean(state.indicators[b.dataset.ind])));
+    document.querySelectorAll('#indicatorsPopover input[data-ind]').forEach((cb) => { cb.checked = Boolean(state.indicators[cb.dataset.ind]); });
+    state.chart?.setIndicators({ ...state.indicators });
+  }
+
+  async function refreshCompareSeries() {
+    if (!state.chart) return;
+    const badge = $('compareCountBadge');
+    const bar = $('compareLegendBar');
+    badge.textContent = String(state.compareIds.length);
+    badge.classList.toggle('hidden', state.compareIds.length === 0);
+    $('compareLimitHint').textContent = `${1 + state.compareIds.length} / 10 assets`;
+
+    if (state.compareIds.length === 0) {
+      state.chart.setCompareSeries?.([]);
+      bar.classList.add('hidden');
+      renderComparePopover();
+      return;
+    }
+
+    const seriesList = [];
+    for (let i = 0; i < state.compareIds.length; i++) {
+      const id = state.compareIds[i];
+      const m = state.marketsById.get(id);
+      if (!m) continue;
+      try {
+        const res = await api.getCandles(m.id, state.tradeInterval);
+        if (res.candles?.length) {
+          seriesList.push({ id: m.id, label: m.ticker, color: COMPARE_PALETTE[i % COMPARE_PALETTE.length], candles: res.candles });
+        }
+      } catch (_) {}
+    }
+    state.chart.setCompareSeries?.(seriesList);
+    bar.innerHTML = seriesList
+      .map((s) => `<span class="cmp-chip" style="border-color:${s.color};color:${s.color}">${esc(s.label)} <button data-rm-cmp="${esc(s.id)}">×</button></span>`)
+      .join('');
+    bar.classList.toggle('hidden', seriesList.length === 0);
+    renderComparePopover();
+  }
+
+  function renderComparePopover() {
+    const q = ($('compareSearchInput')?.value || '').trim().toLowerCase();
+    $('compareActiveChips').innerHTML = state.compareIds
+      .map((id, i) => {
+        const m = state.marketsById.get(id);
+        return m ? `<span class="cmp-chip" style="border-color:${COMPARE_PALETTE[i % COMPARE_PALETTE.length]};color:${COMPARE_PALETTE[i % COMPARE_PALETTE.length]}">${esc(m.ticker)} <button data-rm-cmp="${esc(id)}">×</button></span>` : '';
+      })
+      .join('');
+    const candidates = state.markets
+      .filter((m) => m.id !== state.selectedSymbolId && !state.compareIds.includes(m.id))
+      .filter((m) => !q || m.ticker.toLowerCase().includes(q) || m.companyName.toLowerCase().includes(q))
+      .slice(0, 14);
+    $('compareResultsList').innerHTML = candidates
+      .map((m) => `<div class="cmp-res-row" data-add-cmp="${esc(m.id)}"><span><strong>${esc(m.ticker)}</strong> <span class="muted-xs">${esc(m.companyName)}</span></span><span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span></div>`)
+      .join('');
+  }
+
+  // ==================== VISUAL ORDER BOOK (DEPTH HEATBARS) ====================
+  async function loadOrderBook() {
+    if (!state.showBook) return;
+    const m = getSelectedMarket();
+    if (!m) return;
+    try {
+      const book = await api.getOrderBook(m.id);
+      const asks = (book.asks || []).slice(0, 8).reverse();
+      const bids = (book.bids || []).slice(0, 8);
+      const maxSz = Math.max(1, ...asks.map((x) => x.sz), ...bids.map((x) => x.sz));
+      $('bookAsks').innerHTML = asks
+        .map((a) => `<div class="book-row ask"><div class="book-bar" style="width:${Math.min(100, (a.sz / maxSz) * 100)}%"></div><span class="neg-val">${fmtPx(a.px)}</span><span class="muted-xs">${Number(a.sz).toFixed(2)}</span></div>`)
+        .join('');
+      $('bookBids').innerHTML = bids
+        .map((b) => `<div class="book-row bid"><div class="book-bar" style="width:${Math.min(100, (b.sz / maxSz) * 100)}%"></div><span class="pos-val">${fmtPx(b.px)}</span><span class="muted-xs">${Number(b.sz).toFixed(2)}</span></div>`)
+        .join('');
+      $('bookMidPrice').textContent = fmtPx(m.price);
+      if (asks.length && bids.length) {
+        const sp = Math.max(0, asks[asks.length - 1].px - bids[0].px);
+        const bps = bids[0].px > 0 ? (sp / bids[0].px) * 10000 : 0;
+        $('bookSpread').textContent = `${bps.toFixed(1)} bps`;
+      }
+    } catch (_) {}
+  }
+
+  // ==================== 2x2 MULTI-CHART GRID ====================
+  function initMultiGrid() {
+    const grid = $('multiGrid');
+    if (state.gridCharts.length === 4) {
+      state.gridCharts.forEach((c) => c?.resize());
+      return;
+    }
+    grid.innerHTML = '';
+    state.gridCharts = [];
+    for (let i = 0; i < 4; i++) {
+      // Ensure valid symbol from current markets
+      if (!state.marketsById.has(state.gridSymbols[i]) && state.markets[i]) {
+        state.gridSymbols[i] = state.markets[i].id;
+      }
+      const pane = document.createElement('div');
+      pane.className = `grid-pane ${i === state.selectedGridIdx ? 'selected' : ''}`;
+      pane.innerHTML = `
+        <div class="grid-pane-head">
+          <strong id="gpTitle-${i}">—</strong>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span id="gpPrice-${i}" class="num">—</span>
+            <button class="btn btn-xs btn-ghost" data-expand-pane="${i}" title="Open in Full Trade Terminal">⤢ Trade</button>
+          </div>
+        </div>
+        <div class="grid-pane-chart" id="gpHost-${i}"></div>`;
+      pane.addEventListener('mousedown', () => {
+        state.selectedGridIdx = i;
+        grid.querySelectorAll('.grid-pane').forEach((p, idx) => p.classList.toggle('selected', idx === i));
+      });
+      grid.appendChild(pane);
+      const chart = new global.HS.InteractiveFinancialChart(pane.querySelector(`#gpHost-${i}`), { compact: true });
+      chart.setIndicators({ volume: true, ema20: true });
+      state.gridCharts.push(chart);
+      loadGridPane(i);
+    }
+  }
+
+  async function loadGridPane(idx) {
+    const symId = state.gridSymbols[idx];
+    const m = state.marketsById.get(symId) || state.markets[idx];
+    if (!m || !state.gridCharts[idx]) return;
+    const titleEl = $(`gpTitle-${idx}`);
+    const pxEl = $(`gpPrice-${idx}`);
+    if (titleEl) titleEl.textContent = `${m.ticker} · ${m.companyName}`;
+    if (pxEl) {
+      pxEl.innerHTML = `${fmtPx(m.price)} <span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span>`;
+    }
+    try {
+      const res = await api.getCandles(m.id, '15m');
+      if (res.candles?.length) {
+        state.gridCharts[idx].setIntervalName('15m');
+        state.gridCharts[idx].setBaseLabel(m.ticker);
+        state.gridCharts[idx].setCandles(res.candles, { resetView: true });
+      }
+    } catch (_) {}
+  }
+
+  // ==================== INSIGHTS STAGE ====================
+  function renderInsightsView() {
+    const m = getSelectedMarket();
+    if (!m) return;
+    global.MAInsightsPanel?.renderInsightsStage(m, state.selectedCandles, getActiveGame());
+  }
+
+  // ==================== TRADE HEADER + TICKET ====================
   function renderTradeAssetHeader() {
     const m = getSelectedMarket();
     if (!m) return;
@@ -522,36 +514,22 @@
     $('trTicker').textContent = m.ticker;
     $('trCompany').textContent = `${m.companyName} · ${m.feedLabel || '24/7 Equity Feed'}`;
     $('trCategoryBadge').textContent = m.category.toUpperCase();
+    const starred = state.watchlist.has(m.id);
+    $('btnStarActive').textContent = starred ? '★' : '☆';
+    $('btnStarActive').classList.toggle('starred', starred);
+
     $('trPrice').textContent = fmtPx(m.price);
     const chgEl = $('trChange');
-    chgEl.textContent = `${m.change24h >= 0 ? '+' : ''}${m.change24h.toFixed(2)} (${fmtPct(m.change24hPct)}) 24h`;
-    chgEl.className = `tr-big-change ${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}`;
+    chgEl.textContent = `${m.change24h >= 0 ? '+' : ''}${m.change24h.toFixed(2)} (${fmtPct(m.change24hPct)})`;
+    chgEl.className = `big-change ${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}`;
     $('trOracle').textContent = fmtPx(m.oraclePx || m.price);
+    $('trMark').textContent = fmtPx(m.markPx || m.price);
     $('trVol').textContent = fmtCompactUsd(m.dayNtlVlm);
+    $('trOI').textContent = fmtCompactUsd(m.openInterestUsd || m.dayNtlVlm * 0.3);
     const fundPct = (Number(m.funding || 0) * 100).toFixed(4);
     $('trFunding').textContent = `${Number(m.funding || 0) >= 0 ? '+' : ''}${fundPct}%`;
     const maxLev = game ? Math.min(game.maxLeverage, m.maxLeverage || 20) : m.maxLeverage || 5;
     $('trMaxLev').textContent = `${maxLev}×`;
-  }
-
-  async function loadOrderBook() {
-    if (!state.showDepth) return;
-    const m = getSelectedMarket();
-    if (!m) return;
-    try {
-      const book = await api.getOrderBook(m.id);
-      const asks = (book.asks || []).slice(0, 7).reverse();
-      const bids = (book.bids || []).slice(0, 7);
-      $('depthAsks').innerHTML = asks.map((a) => `<div class="depth-row"><span class="neg-val">${fmtPx(a.px)}</span><span class="muted-xs">${Number(a.sz).toFixed(2)}</span></div>`).join('');
-      $('depthBids').innerHTML = bids.map((b) => `<div class="depth-row"><span class="pos-val">${fmtPx(b.px)}</span><span class="muted-xs">${Number(b.sz).toFixed(2)}</span></div>`).join('');
-      if (asks.length && bids.length) {
-        const bestAsk = asks[asks.length - 1].px;
-        const bestBid = bids[0].px;
-        const sp = Math.max(0, bestAsk - bestBid);
-        const bps = bestBid > 0 ? (sp / bestBid) * 10000 : 0;
-        $('depthSpread').textContent = `Spread: ${fmtPx(sp)} (${bps.toFixed(1)} bps)`;
-      }
-    } catch (_) {}
   }
 
   function renderTickerPositionStrip() {
@@ -560,6 +538,7 @@
     const pos = state.portfolio?.account?.positions?.find((p) => m && (p.symbolId === m.id || p.ticker === m.ticker));
     if (!pos) {
       strip.classList.add('hidden');
+      syncChartLines();
       return;
     }
     const cls = pos.netUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val';
@@ -572,10 +551,11 @@
       <div class="${cls}"><strong>${fmtMoney(pos.netUnrealizedPnl, true)} (${fmtPct(pos.roePct)})</strong></div>
       <div class="row-actions">
         <button class="btn btn-xs btn-ghost" data-edit-risk="${esc(pos.id)}">SL/TP</button>
-        <button class="btn btn-xs btn-danger" data-close-pos="${esc(pos.id)}" data-ratio="1">Close 100%</button>
+        <button class="btn btn-xs btn-ghost" data-close-pos="${esc(pos.id)}" data-ratio="0.5">50%</button>
+        <button class="btn btn-xs btn-danger" data-close-pos="${esc(pos.id)}" data-ratio="1">Close</button>
       </div>`;
     strip.classList.remove('hidden');
-    syncChartPositionLines();
+    syncChartLines();
   }
 
   function updateTicketRulesAndMax() {
@@ -583,15 +563,12 @@
     const m = getSelectedMarket();
     const warn = $('ticketRuleWarning');
     warn.classList.add('hidden');
-
     if (!game) {
-      warn.textContent = 'Join or create a game to place simulated trades.';
+      warn.textContent = 'Join or create a game under Leaderboard to place simulated trades.';
       warn.classList.remove('hidden');
       return;
     }
     $('ticketMarginMode').textContent = game.marginEnabled ? `${game.marginMode.toUpperCase()} · MAX ${game.maxLeverage}×` : 'CASH ONLY (1×)';
-
-    // Short selling toggle
     const shortBtn = $('btnSideShort');
     shortBtn.disabled = !game.allowShorting;
     if (!game.allowShorting && state.tradeSide === 'short') {
@@ -599,38 +576,27 @@
       $('btnSideLong').classList.add('active');
       shortBtn.classList.remove('active');
     }
-
-    // Order types
     $('orderTypeGroup').querySelectorAll('.seg3-btn').forEach((b) => {
       if (b.dataset.otype !== 'market') b.disabled = !game.allowLimitOrders;
     });
-    if (!game.allowLimitOrders && state.orderType !== 'market') {
-      state.orderType = 'market';
-      $('orderTypeGroup').querySelectorAll('.seg3-btn').forEach((b) => b.classList.toggle('active', b.dataset.otype === 'market'));
-      $('triggerPriceField').classList.add('hidden');
-    }
-
-    // Leverage slider
     const maxLev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m?.maxLeverage || 20);
     const levInput = $('inputLeverage');
     levInput.max = String(maxLev);
     if (Number(levInput.value) > maxLev) levInput.value = String(maxLev);
     $('leverageField').classList.toggle('hidden', maxLev <= 1);
-    $('levReadout').textContent = `${Number(levInput.value).toFixed(1)}×`;
     $('levTicks').innerHTML = `<span>1×</span><span>${(maxLev / 2).toFixed(1)}×</span><span>${maxLev}×</span>`;
 
-    // Rationale rule
     $('rationaleField').classList.toggle('hidden', game.rationaleMode === 'off');
     $('rationaleLabel').innerHTML =
       game.rationaleMode === 'required'
-        ? 'Trade Thesis / Rationale <span class="warn-text">(required by game rules)</span>'
+        ? 'Trade Thesis / Rationale <span class="warn-text">(required)</span>'
         : 'Trade Thesis / Rationale <span class="muted-xs">(optional)</span>';
 
     if (m && !game.allowedCategories.includes(m.category)) {
-      warn.textContent = `${m.ticker} (${m.category}) is not enabled in "${game.name}". Switch to an allowed asset.`;
+      warn.textContent = `${m.ticker} (${m.category}) is not enabled in "${game.name}".`;
       warn.classList.remove('hidden');
     } else if (game.status !== 'active') {
-      warn.textContent = `This game is currently ${game.status.toUpperCase()}. Trading is locked.`;
+      warn.textContent = `This competition is ${game.status.toUpperCase()}. Trading is locked.`;
       warn.classList.remove('hidden');
     }
   }
@@ -646,26 +612,16 @@
         ? Number($('inputTriggerPrice').value)
         : m.markPx || m.price;
     const lev = game?.marginEnabled ? Math.min(game.maxLeverage, Math.max(1, Number($('inputLeverage').value) || 1)) : 1;
-    $('levReadout').textContent = `${lev.toFixed(1)}×`;
+    const levEl = $('levReadout');
+    levEl.textContent = `${lev.toFixed(1)}×`;
+    levEl.className = lev >= 8 ? 'neg-val' : lev >= 4 ? 'warn-text' : 'accent-text';
 
     const unit = $('sizeUnitSelect').value;
     const rawAmt = Math.max(0, Number($('inputOrderSize').value) || 0);
-    let notional = 0;
-    let marginReq = 0;
-    let qty = 0;
-    if (unit === 'margin') {
-      marginReq = rawAmt;
-      notional = rawAmt * lev;
-      qty = px > 0 ? notional / px : 0;
-    } else if (unit === 'notional') {
-      notional = rawAmt;
-      marginReq = rawAmt / lev;
-      qty = px > 0 ? notional / px : 0;
-    } else {
-      qty = rawAmt;
-      notional = rawAmt * px;
-      marginReq = notional / lev;
-    }
+    let notional = 0, marginReq = 0, qty = 0;
+    if (unit === 'margin') { marginReq = rawAmt; notional = rawAmt * lev; qty = px > 0 ? notional / px : 0; }
+    else if (unit === 'notional') { notional = rawAmt; marginReq = rawAmt / lev; qty = px > 0 ? notional / px : 0; }
+    else { qty = rawAmt; notional = rawAmt * px; marginReq = notional / lev; }
 
     const feeBps = game ? game.feeBps : 5;
     const fee = notional * (feeBps / 10_000);
@@ -673,11 +629,17 @@
     let liqPx = null;
     if ((lev > 1 || state.tradeSide === 'short') && qty > 0) {
       const maint = notional * mmr;
-      liqPx =
-        state.tradeSide === 'long'
-          ? Math.max(0, px - (marginReq - maint) / qty)
-          : Math.max(0, px + (marginReq - maint) / qty);
+      liqPx = state.tradeSide === 'long' ? Math.max(0, px - (marginReq - maint) / qty) : Math.max(0, px + (marginReq - maint) / qty);
     }
+
+    // Visual Margin Usage Meter
+    const eq = acct ? acct.equity : (game?.startingCash || 100000);
+    const usedAfter = (acct ? acct.marginUsed : 0) + marginReq;
+    const usagePct = eq > 0 ? Math.min(100, (usedAfter / eq) * 100) : 0;
+    $('marginMeterPct').textContent = `${usagePct.toFixed(0)}% of equity`;
+    const fill = $('marginMeterFill');
+    fill.style.width = `${usagePct}%`;
+    fill.className = `margin-meter-fill ${usagePct >= 80 ? 'danger' : usagePct >= 50 ? 'warn' : ''}`;
 
     $('pvPrice').textContent = fmtPx(px);
     $('pvNotional').textContent = `${fmtMoney(notional)} (${qty.toFixed(qty < 1 ? 4 : 2)} sh)`;
@@ -698,22 +660,16 @@
     fb.textContent = '';
     if (!state.user) return openModal('modalAuth');
     if (!game || !game.isJoined) {
-      fb.innerHTML = '<span class="neg-val">Join a game first under Games &amp; Leaderboard.</span>';
+      fb.innerHTML = '<span class="neg-val">Join a game under Leaderboard first.</span>';
       return;
     }
     if (!m) return;
-
     const unit = $('sizeUnitSelect').value;
     const rawAmt = Number($('inputOrderSize').value);
     const lev = game.marginEnabled ? Number($('inputLeverage').value) || 1 : 1;
     const payload = {
-      symbolId: m.id,
-      ticker: m.ticker,
-      side: state.tradeSide,
-      orderType: state.orderType,
-      leverage: lev,
-      stopLoss: $('inputSL').value || null,
-      takeProfit: $('inputTP').value || null,
+      symbolId: m.id, ticker: m.ticker, side: state.tradeSide, orderType: state.orderType,
+      leverage: lev, stopLoss: $('inputSL').value || null, takeProfit: $('inputTP').value || null,
       rationale: $('inputRationale').value || '',
     };
     if (unit === 'margin') payload.marginUsd = rawAmt;
@@ -736,64 +692,331 @@
     }
   }
 
-  // ==================== MARKETS TABLE ====================
-  function renderMarketsTable() {
-    const q = ($('marketsSearchInput')?.value || '').trim().toLowerCase();
-    const cat = $('marketsCatSelect')?.value || 'all';
+  // ==================== PORTFOLIO BENTO DASHBOARD (DONUT + P/L BARS + HOVER CURVE) ====================
+  async function refreshPortfolio() {
     const game = getActiveGame();
-    const allowedSet = game ? new Set(game.allowedCategories) : null;
+    if (!game || !state.user || !game.isJoined) {
+      $('portfolioNoGame').classList.remove('hidden');
+      $('portfolioContent').classList.add('hidden');
+      updateTitlebarBanner();
+      return;
+    }
+    try {
+      state.portfolio = await api.getPortfolio(game.id);
+      $('portfolioNoGame').classList.add('hidden');
+      $('portfolioContent').classList.remove('hidden');
+      renderPortfolio();
+      renderTickerPositionStrip();
+      renderSidebarMarkets();
+      updateTitlebarBanner();
+      updateTicketRulesAndMax();
+      updateTicketPreview();
+    } catch (_) {
+      $('portfolioNoGame').classList.remove('hidden');
+      $('portfolioContent').classList.add('hidden');
+    }
+  }
 
-    const list = state.markets.filter((m) => {
-      if (cat === 'asia' && m.region !== 'asia') return false;
-      else if (cat !== 'all' && cat !== 'asia' && m.category !== cat) return false;
-      if (q && !m.ticker.toLowerCase().includes(q) && !(m.companyName || '').toLowerCase().includes(q)) return false;
-      return true;
+  function renderPortfolio() {
+    const pf = state.portfolio;
+    if (!pf) return;
+    const { game, account, openOrders, trades, snapshots } = pf;
+
+    $('pfGameTitle').textContent = game.name;
+    const sb = $('pfGameStatusBadge');
+    sb.textContent = game.status.toUpperCase();
+    sb.className = `badge badge-${game.status === 'active' ? 'active' : game.status === 'paused' ? 'paused' : 'ended'}`;
+    const cb = $('pfJoinCodeBadge');
+    cb.textContent = `JOIN CODE: ${game.joinCode}`;
+    cb.onclick = () => { navigator.clipboard?.writeText(game.joinCode); showToast(`Copied join code: ${game.joinCode}`); };
+
+    $('pfGameRuleStrip').textContent = [
+      `Start: ${fmtMoney(game.startingCash)}`,
+      game.marginEnabled ? `Up to ${game.maxLeverage}× (${game.marginMode})` : '1× Cash Only',
+      game.allowShorting ? 'Shorting ON' : 'Long Only',
+      `Max Pos: ${game.maxPositionPct}%`,
+      `Fee: ${(game.feeBps / 100).toFixed(2)}%`,
+      game.fundingEnabled ? '1h Funding ON' : 'Funding OFF',
+      `Ends: ${fmtTime(game.endAt)}`,
+    ].join('  ·  ');
+    $('btnResetMyAccount').classList.toggle('hidden', !game.allowReset);
+
+    $('kpiEquity').textContent = fmtMoney(account.equity);
+    $('kpiEquitySub').textContent = `Start: ${fmtMoney(account.startingCash)}`;
+    const retEl = $('kpiReturnPct');
+    retEl.textContent = fmtPct(account.totalReturnPct);
+    retEl.className = `kpi-val ${account.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}`;
+    $('kpiReturnDollar').textContent = fmtMoney(account.totalReturnDollar, true);
+    $('kpiCash').textContent = fmtMoney(account.cashBalance);
+    $('kpiMarginUsed').textContent = `Margin: ${fmtMoney(account.marginUsed)} (${account.marginUsagePct.toFixed(0)}%)`;
+    $('kpiBuyingPower').textContent = fmtMoney(account.buyingPower);
+    $('kpiMaxLevSub').textContent = `Eff. Lev: ${account.effectiveLeverage.toFixed(2)}× / Max ${game.maxLeverage}×`;
+    const unEl = $('kpiUnrealized');
+    unEl.textContent = fmtMoney(account.totalUnrealizedPnl, true);
+    unEl.className = `kpi-val ${account.totalUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val'}`;
+    $('kpiRealized').textContent = `Realized: ${fmtMoney(account.realizedPnl, true)}`;
+    const myLb = state.leaderboardData?.leaderboard?.find((r) => r.userId === state.user?.id);
+    $('kpiRank').textContent = myLb ? `#${myLb.rank} / ${state.leaderboardData.leaderboard.length}` : '#—';
+    $('kpiStatsSub').textContent = `${account.tradeCount} trades · Max DD ${account.maxDrawdownPct.toFixed(1)}%`;
+
+    // Open Positions Table
+    $('posCountChip').textContent = account.positions.length;
+    $('positionsTableBody').innerHTML =
+      account.positions.length === 0
+        ? '<tr><td colspan="10" class="empty-cell">No open positions yet. Switch to <strong>Trade</strong> to open a 24/7 paper perpetual.</td></tr>'
+        : account.positions
+            .map((p) => {
+              const cls = p.netUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val';
+              return `
+                <tr>
+                  <td><strong style="cursor:pointer;color:var(--accent)" data-jump-sym="${esc(p.symbolId)}">${esc(p.ticker)}</strong><div class="muted-xs">${esc(p.companyName)}</div></td>
+                  <td><span class="badge badge-${p.side}">${p.side.toUpperCase()}</span> <span class="muted-xs">${Number(p.leverage).toFixed(1)}×</span></td>
+                  <td class="num">${Number(p.qty).toFixed(p.qty < 1 ? 4 : 2)}</td>
+                  <td class="num">${fmtPx(p.entryPrice)}</td>
+                  <td class="num">${fmtPx(p.markPrice)}</td>
+                  <td class="num">${fmtMoney(p.allocatedMargin)}</td>
+                  <td class="num ${cls}"><strong>${fmtMoney(p.netUnrealizedPnl, true)}</strong><div class="muted-xs ${cls}">${fmtPct(p.roePct)}</div></td>
+                  <td class="num warn-text">${p.estLiqPrice ? fmtPx(p.estLiqPrice) : '—'}</td>
+                  <td class="num muted-xs">${p.stopLoss ? fmtPx(p.stopLoss) : '—'} / ${p.takeProfit ? fmtPx(p.takeProfit) : '—'}</td>
+                  <td class="right"><div class="row-actions">
+                    <button class="btn btn-xs btn-ghost" data-edit-risk="${esc(p.id)}">SL/TP</button>
+                    <button class="btn btn-xs btn-ghost" data-close-pos="${esc(p.id)}" data-ratio="0.5">50%</button>
+                    <button class="btn btn-xs btn-danger" data-close-pos="${esc(p.id)}" data-ratio="1">Close</button>
+                  </div></td>
+                </tr>`;
+            })
+            .join('');
+
+    // Open Orders
+    $('openOrdersChip').textContent = openOrders.length;
+    $('openOrdersTableBody').innerHTML =
+      openOrders.length === 0
+        ? '<tr><td colspan="5" class="empty-cell">No pending limit/stop orders.</td></tr>'
+        : openOrders
+            .map((o) => `<tr><td><strong>${esc(o.ticker)}</strong></td><td><span class="badge badge-${o.side}">${esc(o.order_type)} ${esc(o.side)}</span></td><td class="num">${fmtPx(o.limit_price || o.stop_price)}</td><td class="num">${Number(o.qty).toFixed(2)} · ${Number(o.leverage).toFixed(1)}×</td><td class="right"><button class="btn btn-xs btn-danger" data-cancel-order="${esc(o.id)}">Cancel</button></td></tr>`)
+            .join('');
+
+    // Trade Journal
+    $('tradesTableBody').innerHTML =
+      trades.length === 0
+        ? '<tr><td colspan="6" class="empty-cell">No trades yet.</td></tr>'
+        : trades
+            .slice(0, 40)
+            .map((t) => {
+              const cls = t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : '';
+              return `<tr><td class="muted-xs">${fmtTime(t.created_at)}</td><td><strong>${esc(t.ticker)}</strong></td><td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)}</span></td><td class="num">${fmtPx(t.price)}</td><td class="num ${cls}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '—'}</td><td class="rationale-cell">${esc(t.rationale || '—')}</td></tr>`;
+            })
+            .join('');
+
+    drawEquityCurve(snapshots, game.startingCash, account.equity);
+    drawAllocationDonut(account);
+    renderPnlBars(account.positions);
+  }
+
+  function drawAllocationDonut(account) {
+    const canvas = $('pfDonutCanvas');
+    const legend = $('pfDonutLegend');
+    if (!canvas || !legend) return;
+    const slices = [];
+    const palette = ['#50e3c2', '#38bdf8', '#a78bfa', '#fbbf24', '#f472b6', '#fb923c'];
+    const total = Math.max(1, account.cashBalance + account.marginUsed);
+    if (account.cashBalance > 0) slices.push({ label: 'Free Cash', val: account.cashBalance, color: '#334155' });
+    account.positions.forEach((p, i) => {
+      slices.push({ label: `${p.ticker} (${p.side === 'long' ? 'L' : 'S'})`, val: Math.max(0, p.allocatedMargin), color: palette[i % palette.length] });
     });
 
-    $('marketsTableBody').innerHTML = list
-      .map((m) => {
-        const cls = m.change24hPct >= 0 ? 'pos-val' : 'neg-val';
-        const annFund = (Number(m.funding || 0) * 24 * 365 * 100).toFixed(1);
-        const allowed = !allowedSet || allowedSet.has(m.category);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = 122 * dpr; canvas.height = 122 * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, 122, 122);
+    let ang = -Math.PI / 2;
+    for (const s of slices) {
+      const sweep = (s.val / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(61, 61, 52, ang, ang + sweep);
+      ctx.arc(61, 61, 33, ang + sweep, ang, true);
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ang += sweep;
+    }
+    ctx.fillStyle = '#eef2f7';
+    ctx.font = '700 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${account.positions.length} pos`, 61, 65);
+
+    legend.innerHTML = slices
+      .slice(0, 5)
+      .map((s) => `<div class="donut-leg-row"><span style="display:flex;align-items:center;gap:6px;"><span class="donut-dot" style="background:${s.color}"></span>${esc(s.label)}</span><strong class="num">${((s.val / total) * 100).toFixed(0)}%</strong></div>`)
+      .join('');
+  }
+
+  function renderPnlBars(positions) {
+    const el = $('pfPnlBars');
+    if (!el) return;
+    if (!positions || positions.length === 0) {
+      el.innerHTML = '<div class="muted-xs">Open a position to track live P/L bars.</div>';
+      return;
+    }
+    const maxAbs = Math.max(1, ...positions.map((p) => Math.abs(p.netUnrealizedPnl)));
+    el.innerHTML = positions
+      .slice(0, 5)
+      .map((p) => {
+        const up = p.netUnrealizedPnl >= 0;
+        const pctW = Math.min(100, (Math.abs(p.netUnrealizedPnl) / maxAbs) * 100);
         return `
-          <tr class="${allowed ? '' : 'disabled'}">
-            <td><strong>${esc(m.ticker)}</strong> ${m.region === 'asia' ? '<span class="badge badge-code">ASIA</span>' : ''}</td>
-            <td>${esc(m.companyName)}</td>
-            <td><span class="badge badge-muted">${esc(m.category)}</span></td>
-            <td class="num"><strong>${fmtPx(m.price)}</strong></td>
-            <td class="num ${cls}">${fmtPct(m.change24hPct)}</td>
-            <td class="num">${fmtCompactUsd(m.dayNtlVlm)}</td>
-            <td class="num muted-xs">${(Number(m.funding || 0) * 100).toFixed(4)}% (${annFund}%)</td>
-            <td class="num">${m.maxLeverage}×</td>
-            <td class="right"><button class="btn btn-xs btn-primary" data-trade-sym="${esc(m.id)}">Trade →</button></td>
-          </tr>`;
+          <div class="pnl-bar-row">
+            <span class="pnl-bar-sym">${esc(p.ticker)}</span>
+            <div class="pnl-bar-track"><div class="pnl-bar-fill" style="width:${pctW}%;background:${up ? 'var(--bull)' : 'var(--bear)'}"></div></div>
+            <span class="pnl-bar-val ${up ? 'pos-val' : 'neg-val'}">${fmtMoney(p.netUnrealizedPnl, true)}</span>
+          </div>`;
       })
       .join('');
   }
 
-  // ==================== GAMES & LEADERBOARD ====================
+  function drawEquityCurve(snapshots, startCash, currentEquity, hoverIdx = -1) {
+    const canvas = $('equityCurveCanvas');
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(260, rect.width);
+    const h = Math.max(190, rect.height);
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const pts = (snapshots || []).map((s) => ({
+      t: s.recorded_at,
+      usd: Number(s.equity),
+      pct: startCash > 0 ? ((Number(s.equity) - startCash) / startCash) * 100 : 0,
+    }));
+    if (pts.length === 0) pts.push({ t: Date.now() - 60_000, usd: startCash, pct: 0 });
+    pts.push({ t: Date.now(), usd: currentEquity, pct: startCash > 0 ? ((currentEquity - startCash) / startCash) * 100 : 0 });
+
+    const isPct = state.pfPerfMode === 'pct';
+    const vals = pts.map((p) => (isPct ? p.pct : p.usd)).concat([isPct ? 0 : startCash]);
+    let minV = Math.min(...vals), maxV = Math.max(...vals);
+    const padSpan = isPct ? 0.5 : startCash * 0.01;
+    if (maxV - minV < padSpan) { minV -= padSpan; maxV += padSpan; }
+
+    const pad = { l: 64, r: 14, t: 14, b: 22 };
+    const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    const xOf = (i) => pad.l + (i / Math.max(1, pts.length - 1)) * pw;
+    const yOf = (v) => pad.t + ph - ((v - minV) / (maxV - minV)) * ph;
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 3; i++) {
+      const y = pad.t + (ph / 3) * i;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      const v = maxV - ((maxV - minV) / 3) * i;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(isPct ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}%` : fmtCompactUsd(v), pad.l - 7, y + 3);
+    }
+
+    const baseY = yOf(isPct ? 0 : startCash);
+    ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(148,163,184,0.4)';
+    ctx.beginPath(); ctx.moveTo(pad.l, baseY); ctx.lineTo(w - pad.r, baseY); ctx.stroke(); ctx.restore();
+
+    const isUp = currentEquity >= startCash;
+    const lineColor = getComputedStyle(document.body).getPropertyValue(isUp ? '--bull' : '--bear').trim() || '#00d395';
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(isPct ? p.pct : p.usd)) : ctx.lineTo(xOf(i), yOf(isPct ? p.pct : p.usd))));
+    ctx.lineTo(xOf(pts.length - 1), pad.t + ph); ctx.lineTo(xOf(0), pad.t + ph); ctx.closePath();
+    const g = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
+    g.addColorStop(0, isUp ? 'rgba(0,211,149,0.22)' : 'rgba(255,77,109,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fill();
+
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(isPct ? p.pct : p.usd)) : ctx.lineTo(xOf(i), yOf(isPct ? p.pct : p.usd))));
+    ctx.strokeStyle = lineColor; ctx.lineWidth = 2.2; ctx.stroke();
+
+    if (hoverIdx >= 0 && hoverIdx < pts.length) {
+      const hp = pts[hoverIdx];
+      const hx = xOf(hoverIdx), hy = yOf(isPct ? hp.pct : hp.usd);
+      ctx.strokeStyle = 'rgba(80,227,194,0.45)';
+      ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph); ctx.stroke();
+      ctx.fillStyle = '#50e3c2';
+      ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fill();
+      $('perfHoverHud').textContent = `${fmtTime(hp.t)} · Equity ${fmtMoney(hp.usd)} (${fmtPct(hp.pct)})`;
+    }
+
+    canvas.onmousemove = (ev) => {
+      const r = canvas.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (ev.clientX - r.left - pad.l) / Math.max(1, pw)));
+      const idx = Math.round(frac * (pts.length - 1));
+      drawEquityCurve(snapshots, startCash, currentEquity, idx);
+    };
+    canvas.onmouseleave = () => {
+      $('perfHoverHud').textContent = 'Hover chart to inspect equity history · Benchmark: S&P 500';
+      drawEquityCurve(snapshots, startCash, currentEquity, -1);
+    };
+  }
+
+  // ==================== GAMES, PODIUM & LEADERBOARD ====================
+  async function loadGames() {
+    const res = await api.listGames();
+    state.games = res.games || [];
+    if (state.games.length > 0) {
+      if (!state.games.some((g) => g.id === state.activeGameId)) {
+        const joined = state.games.find((g) => g.isJoined) || state.games[0];
+        state.activeGameId = joined.id;
+      }
+      localStorage.setItem('ma_active_game', state.activeGameId);
+    } else {
+      state.activeGameId = '';
+    }
+    renderGameSelector();
+    renderGamesList();
+    const g = getActiveGame();
+    $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
+  }
+
+  function renderGameSelector() {
+    const sel = $('activeGameSelect');
+    const pill = $('gameCountdownPill');
+    if (state.games.length === 0) {
+      sel.innerHTML = '<option value="">No Games</option>';
+      pill.classList.add('hidden');
+      return;
+    }
+    sel.innerHTML = state.games
+      .map((g) => `<option value="${esc(g.id)}" ${g.id === state.activeGameId ? 'selected' : ''}>${esc(g.name)} (${esc(g.joinCode)})</option>`)
+      .join('');
+    const cur = getActiveGame();
+    if (cur) {
+      pill.textContent = cur.status === 'active' ? fmtCountdown(cur.endAt) : cur.status.toUpperCase();
+      pill.classList.remove('hidden');
+    }
+  }
+
   function renderGamesList() {
     const wrap = $('gamesListWrap');
     if (state.games.length === 0) {
-      wrap.innerHTML = '<div class="muted-xs" style="padding:12px;">No competitions yet. Click <strong>+ Create New Game</strong> to start one!</div>';
+      wrap.innerHTML = '<div class="muted-xs" style="padding:10px;">No competitions yet. Click <strong>+ Create New Game</strong>.</div>';
       return;
     }
     wrap.innerHTML = state.games
       .map(
         (g) => `
         <div class="game-item ${g.id === state.activeGameId ? 'active' : ''}" data-pick-game="${esc(g.id)}">
-          <div class="game-item-top">
-            <span class="game-item-name">${esc(g.name)}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">
+            <strong>${esc(g.name)}</strong>
             <span class="badge badge-${g.status === 'active' ? 'active' : g.status === 'paused' ? 'paused' : 'ended'}">${g.status}</span>
           </div>
-          <div class="muted-xs">${esc(g.description || '24/7 perpetual trading simulation')}</div>
-          <div class="game-item-meta">
-            <span>Code: <strong>${esc(g.joinCode)}</strong></span>
+          <div class="muted-xs">${esc(g.description || '24/7 educational paper trading')}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:5px;font-size:11px;color:var(--text-sec);">
+            <span>Code: <strong class="accent-text">${esc(g.joinCode)}</strong></span>
             <span>${fmtMoney(g.startingCash)}</span>
             <span>${g.marginEnabled ? `${g.maxLeverage}× ${g.marginMode}` : '1× Cash'}</span>
             <span>${g.participantCount || 0} players</span>
           </div>
-          ${!g.isJoined ? `<div style="margin-top:8px;"><button class="btn btn-xs btn-primary" data-quick-join="${esc(g.joinCode)}">Join Competition</button></div>` : ''}
+          ${!g.isJoined ? `<div style="margin-top:7px;"><button class="btn btn-xs btn-accent" data-quick-join="${esc(g.joinCode)}">Join Competition</button></div>` : ''}
         </div>`
       )
       .join('');
@@ -803,10 +1026,10 @@
     const game = getActiveGame();
     if (!game || !state.user) return;
     try {
-      const data = await api.getLeaderboard(game.id, state.leaderboardSort);
-      state.leaderboardData = data;
+      state.leaderboardData = await api.getLeaderboard(game.id, state.leaderboardSort);
       renderLeaderboard();
-      if (state.portfolio) renderPortfolio();
+      updateTitlebarBanner();
+      if (state.portfolio && state.activeTab === 'portfolio') renderPortfolio();
     } catch (_) {}
   }
 
@@ -815,47 +1038,55 @@
     if (!data) return;
     const { game, benchmark, leaderboard } = data;
     $('lbGameName').textContent = `${game.name} — Standings`;
-    const benchTxt =
-      benchmark && benchmark.returnPct != null
-        ? `S&P 500 Benchmark since start: ${fmtPct(benchmark.returnPct)}`
-        : 'Benchmark: S&P 500';
-    $('lbBenchLine').textContent = `${benchTxt} · ${leaderboard.length} competitors`;
+    $('lbBenchLine').textContent = `${benchmark?.returnPct != null ? `S&P 500 since start: ${fmtPct(benchmark.returnPct)} · ` : ''}${leaderboard.length} competitors`;
 
-    const body = $('leaderboardTableBody');
-    if (leaderboard.length === 0) {
-      body.innerHTML = '<tr><td colspan="8" class="empty-cell">No competitors have joined yet. Share join code <strong>' + esc(game.joinCode) + '</strong>!</td></tr>';
-    } else {
-      body.innerHTML = leaderboard
-        .map((r) => {
-          const isMe = state.user && r.userId === state.user.id;
-          const cls = r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val';
-          const medal = r.rank === 1 ? '🥇 ' : r.rank === 2 ? '🥈 ' : r.rank === 3 ? '🥉 ' : '';
-          return `
-            <tr class="${isMe ? 'is-me' : ''}">
-              <td><strong>${medal}#${r.rank}</strong></td>
-              <td><strong>${esc(r.displayName)}</strong>${isMe ? ' <span class="badge">YOU</span>' : ''}<div class="muted-xs">${esc(r.teamName || '@' + r.username)}</div></td>
-              <td class="num"><strong>${fmtMoney(r.equity)}</strong></td>
-              <td class="num ${cls}"><strong>${fmtPct(r.totalReturnPct)}</strong><div class="muted-xs ${cls}">${fmtMoney(r.totalReturnDollar, true)}</div></td>
-              <td class="num" title="${r.sharpeRatio == null ? 'Requires at least 1 hour of portfolio history' : 'Annualized Sharpe Ratio'}">${r.sharpeRatio != null ? r.sharpeRatio.toFixed(2) : '—'}</td>
-              <td class="num muted-xs">${r.maxDrawdownPct.toFixed(1)}%</td>
-              <td class="num">${r.winRatePct != null ? r.winRatePct.toFixed(0) + '%' : '—'}</td>
-              <td class="num">${r.tradeCount}</td>
-            </tr>`;
-        })
-        .join('');
-    }
+    // Top-3 Podium Cards
+    const medals = ['🥇 1st Place', '🥈 2nd Place', '🥉 3rd Place'];
+    $('podiumGrid').innerHTML = leaderboard
+      .slice(0, 3)
+      .map((r, i) => `
+        <div class="podium-card rank-${i + 1}">
+          <span class="muted-xs" style="font-weight:700;">${medals[i]}</span>
+          <strong style="font-size:15px;">${esc(r.displayName)}</strong>
+          <span class="muted-xs">${esc(r.teamName || '@' + r.username)}</span>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;font-family:var(--font-mono);">
+            <strong>${fmtMoney(r.equity)}</strong>
+            <strong class="${r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(r.totalReturnPct)}</strong>
+          </div>
+        </div>`)
+      .join('');
 
-    // Locked Game Rules Grid
+    $('leaderboardTableBody').innerHTML =
+      leaderboard.length === 0
+        ? `<tr><td colspan="8" class="empty-cell">Share join code <strong>${esc(game.joinCode)}</strong> to invite students!</td></tr>`
+        : leaderboard
+            .map((r) => {
+              const isMe = state.user && r.userId === state.user.id;
+              const cls = r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val';
+              return `
+                <tr class="${isMe ? 'is-me' : ''}">
+                  <td><strong>#${r.rank}</strong></td>
+                  <td><strong>${esc(r.displayName)}</strong>${isMe ? ' <span class="badge">YOU</span>' : ''}<div class="muted-xs">${esc(r.teamName || '@' + r.username)}</div></td>
+                  <td class="num"><strong>${fmtMoney(r.equity)}</strong></td>
+                  <td class="num ${cls}"><strong>${fmtPct(r.totalReturnPct)}</strong><div class="muted-xs ${cls}">${fmtMoney(r.totalReturnDollar, true)}</div></td>
+                  <td class="num" title="${r.sharpeRatio == null ? 'Requires ≥ 1h history' : 'Annualized Sharpe'}">${r.sharpeRatio != null ? r.sharpeRatio.toFixed(2) : '—'}</td>
+                  <td class="num muted-xs">${r.maxDrawdownPct.toFixed(1)}%</td>
+                  <td class="num">${r.winRatePct != null ? r.winRatePct.toFixed(0) + '%' : '—'}</td>
+                  <td class="num">${r.tradeCount}</td>
+                </tr>`;
+            })
+            .join('');
+
     $('gameRulesGrid').innerHTML = [
       ['Starting Cash', fmtMoney(game.startingCash)],
       ['Max Leverage', game.marginEnabled ? `${game.maxLeverage}× (${game.marginMode})` : '1× Cash Only'],
       ['Short Selling', game.allowShorting ? 'Allowed' : 'Disabled'],
-      ['Limit / Stop Orders', game.allowLimitOrders ? 'Allowed (24/7)' : 'Market Only'],
-      ['Max Single Position', `${game.maxPositionPct}% of Equity`],
-      ['Trading Fee', `${(game.feeBps / 100).toFixed(2)}%`],
-      ['Hourly Funding', game.fundingEnabled ? 'Live HL Rate' : 'Off'],
+      ['Limit / Stop', game.allowLimitOrders ? 'Allowed (24/7)' : 'Market Only'],
+      ['Max Single Pos', `${game.maxPositionPct}% Equity`],
+      ['Fee', `${(game.feeBps / 100).toFixed(2)}%`],
+      ['1h Funding', game.fundingEnabled ? 'Live Rate' : 'Off'],
       ['Trade Rationale', game.rationaleMode.toUpperCase()],
-      ['Assets Allowed', game.allowedCategories.join(', ').toUpperCase()],
+      ['Allowed Assets', game.allowedCategories.join(', ').toUpperCase()],
       ['Start Time', fmtTime(game.startAt)],
       ['End Time', fmtTime(game.endAt)],
       ['Join Code', game.joinCode],
@@ -864,13 +1095,12 @@
       .join('');
   }
 
-  // ==================== HOST CONSOLE ====================
+  // ==================== HOST COMMAND CENTER ====================
   async function refreshHostConsole() {
     const game = getActiveGame();
     if (!game || !game.isHost) return;
     try {
-      const data = await api.getHostOverview(game.id);
-      state.hostData = data;
+      state.hostData = await api.getHostOverview(game.id);
       renderHostConsole();
     } catch (err) {
       showToast(err.message, true);
@@ -882,300 +1112,164 @@
     if (!d) return;
     const { game, leaderboard, recentTrades } = d;
     $('hostGameTitle').textContent = `Host Console · ${game.name}`;
-    $('hostJoinCodeHint').textContent = `Join Code: ${game.joinCode}`;
+    $('hostJoinCodeHint').textContent = `JOIN CODE: ${game.joinCode}`;
+    $('hostJoinCodeHint').onclick = () => { navigator.clipboard?.writeText(game.joinCode); showToast(`Copied join code: ${game.joinCode}`); };
     $('btnHostPause').classList.toggle('hidden', game.status !== 'active');
     $('btnHostResume').classList.toggle('hidden', game.status !== 'paused');
     $('btnHostEnd').disabled = game.status === 'ended';
+
+    const avgRet = leaderboard.length ? leaderboard.reduce((s, r) => s + r.totalReturnPct, 0) / leaderboard.length : 0;
+    const totalLiqs = leaderboard.reduce((s, r) => s + (r.liquidationCount || 0), 0);
+    const totalTrades = leaderboard.reduce((s, r) => s + (r.tradeCount || 0), 0);
+    $('hostKpiStrip').innerHTML = [
+      ['COMPETITORS', String(leaderboard.length), `Status: ${game.status.toUpperCase()}`],
+      ['CLASS AVG RETURN', fmtPct(avgRet), `Start: ${fmtMoney(game.startingCash)}`],
+      ['TOTAL TRADES', String(totalTrades), `${recentTrades.length} recent logs`],
+      ['LIQUIDATIONS', String(totalLiqs), totalLiqs > 0 ? 'Review risk sizing' : 'Healthy class risk'],
+    ]
+      .map(([l, v, s]) => `<div class="kpi-card"><span class="kpi-label">${l}</span><strong class="kpi-val">${v}</strong><span class="kpi-sub">${s}</span></div>`)
+      .join('');
 
     $('hostRosterBody').innerHTML =
       leaderboard.length === 0
         ? '<tr><td colspan="10" class="empty-cell">No students enrolled yet.</td></tr>'
         : leaderboard
-            .map(
-              (r) => `
-              <tr>
-                <td>#${r.rank}</td>
-                <td><strong>${esc(r.displayName)}</strong> <span class="muted-xs">@${esc(r.username)}</span></td>
-                <td>${esc(r.teamName || '—')}</td>
-                <td class="num">${fmtMoney(r.equity)}</td>
-                <td class="num ${r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(r.totalReturnPct)}</td>
-                <td class="num">${Number(r.effectiveLeverage || 0).toFixed(2)}×</td>
-                <td class="num">${r.openPositionsCount}</td>
-                <td class="num ${r.liquidationCount > 0 ? 'warn-text' : ''}">${r.liquidationCount}</td>
-                <td class="num">${r.tradeCount}</td>
-                <td class="right"><button class="btn btn-xs btn-danger" data-host-reset="${esc(r.participantId)}">Reset</button></td>
-              </tr>`
-            )
+            .map((r) => `<tr><td>#${r.rank}</td><td><strong>${esc(r.displayName)}</strong> <span class="muted-xs">@${esc(r.username)}</span></td><td>${esc(r.teamName || '—')}</td><td class="num">${fmtMoney(r.equity)}</td><td class="num ${r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(r.totalReturnPct)}</td><td class="num">${Number(r.effectiveLeverage || 0).toFixed(2)}×</td><td class="num">${r.openPositionsCount}</td><td class="num ${r.liquidationCount > 0 ? 'warn-text' : ''}">${r.liquidationCount}</td><td class="num">${r.tradeCount}</td><td class="right"><button class="btn btn-xs btn-danger" data-host-reset="${esc(r.participantId)}">Reset</button></td></tr>`)
             .join('');
 
     $('hostTradesBody').innerHTML =
       recentTrades.length === 0
         ? '<tr><td colspan="7" class="empty-cell">No student trades recorded yet.</td></tr>'
         : recentTrades
-            .map(
-              (t) => `
-              <tr>
-                <td class="muted-xs">${fmtTime(t.created_at)}</td>
-                <td><strong>${esc(t.display_name || 'Trader')}</strong></td>
-                <td><strong>${esc(t.ticker)}</strong></td>
-                <td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)} ${esc(t.side)}</span></td>
-                <td class="num">${fmtMoney(t.notional)} · ${Number(t.leverage).toFixed(1)}×</td>
-                <td class="num ${t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : ''}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '—'}</td>
-                <td class="rationale-cell">${esc(t.rationale || '—')}</td>
-              </tr>`
-            )
+            .map((t) => `<tr><td class="muted-xs">${fmtTime(t.created_at)}</td><td><strong>${esc(t.display_name || 'Trader')}</strong></td><td><strong>${esc(t.ticker)}</strong></td><td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)} ${esc(t.side)}</span></td><td class="num">${fmtMoney(t.notional)} · ${Number(t.leverage).toFixed(1)}×</td><td class="num ${t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : ''}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '—'}</td><td class="rationale-cell">${esc(t.rationale || '—')}</td></tr>`)
             .join('');
   }
 
-  // ==================== CREATE GAME WIZARD DEFAULTS ====================
+  // ==================== PRICE ALERTS ====================
+  function renderAlertsBadge() {
+    const m = getSelectedMarket();
+    const list = m ? state.alerts[m.id] || [] : [];
+    const badge = $('alertCountBadge');
+    badge.textContent = String(list.length);
+    badge.classList.toggle('hidden', list.length === 0);
+    $('alertPopTicker').textContent = m ? m.ticker : '—';
+    $('alertList').innerHTML =
+      list.length === 0
+        ? 'No alerts set for this asset.'
+        : list
+            .map((a, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;"><span>${a.dir === 'above' ? '▲ Above' : '▼ Below'} <strong>${fmtPx(a.price)}</strong></span><button class="btn btn-xs btn-danger" data-del-alert="${i}">×</button></div>`)
+            .join('');
+  }
+
+  function checkTriggeredAlerts(prices) {
+    let changed = false;
+    for (const [id, px] of Object.entries(prices || {})) {
+      const arr = state.alerts[id];
+      if (!arr || !arr.length) continue;
+      const m = state.marketsById.get(id);
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const a = arr[i];
+        if ((a.dir === 'above' && px >= a.price) || (a.dir === 'below' && px <= a.price)) {
+          showToast(`🔔 Alert: ${m?.ticker || id} crossed ${a.dir} ${fmtPx(a.price)} (now ${fmtPx(px)})`);
+          global.HS?.playAlertSound?.();
+          arr.splice(i, 1);
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      localStorage.setItem('ma_alerts_v2', JSON.stringify(state.alerts));
+      renderAlertsBadge();
+      syncChartLines();
+    }
+  }
+
+  // ==================== CREATE GAME WIZARD ====================
   function openCreateGameWizard() {
     if (!state.user) return openModal('modalAuth');
     const pad2 = (n) => String(n).padStart(2, '0');
-    const toLocalInput = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const toLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
     const now = new Date();
-    const end = new Date(now.getTime() + 14 * 24 * 3600_000);
-    $('cgStartAt').value = toLocalInput(now);
-    $('cgEndAt').value = toLocalInput(end);
+    $('cgStartAt').value = toLocal(now);
+    $('cgEndAt').value = toLocal(new Date(now.getTime() + 14 * 24 * 3600_000));
     $('cgError').textContent = '';
     openModal('modalCreateGame');
   }
 
-  // ==================== EVENT WIRING ====================
+  // ==================== EVENT BINDING ====================
   function bindEvents() {
-    // Tabs
-    $('mainNav').addEventListener('click', (e) => {
-      const btn = e.target.closest('.nav-tab');
-      if (btn) setActiveTab(btn.dataset.tab);
-    });
-    $('brandHome').addEventListener('click', () => setActiveTab('portfolio'));
+    // Stage Navigation
+    $('mainNav').addEventListener('click', (e) => { const b = e.target.closest('.seg-btn'); if (b) setActiveTab(b.dataset.tab); });
+    $('mobileNav').addEventListener('click', (e) => { const b = e.target.closest('.mob-nav-btn'); if (b) setActiveTab(b.dataset.tab); });
+    $('brandHome').addEventListener('click', () => setActiveTab('trade'));
+    $('titlebarPortfolioBanner').addEventListener('click', () => setActiveTab('portfolio'));
+    $('btnQuickInsights').addEventListener('click', () => setActiveTab('insights'));
+    $('btnQuickTools').addEventListener('click', () => setActiveTab('tools'));
+    $('btnInsTradeNow').addEventListener('click', () => setActiveTab('trade'));
+    $('btnInsCompare').addEventListener('click', () => { setActiveTab('trade'); $('comparePopover').classList.remove('hidden'); renderComparePopover(); });
     $('btnGoTrade').addEventListener('click', () => setActiveTab('trade'));
     $('btnGoLeaderboard').addEventListener('click', () => setActiveTab('games'));
     $('btnHeroJoin').addEventListener('click', () => setActiveTab('games'));
     $('btnHeroCreate').addEventListener('click', openCreateGameWizard);
     $('btnOpenCreateGame').addEventListener('click', openCreateGameWizard);
     $('btnBannerCreateGame').addEventListener('click', openCreateGameWizard);
+    $('btnMobileMarkets').addEventListener('click', () => $('mainSidebar').classList.toggle('mobile-open'));
 
-    // Game switcher
+    // Sidebar Search, Tabs, Sort & Clicks
+    $('sidebarSearch').addEventListener('input', () => {
+      $('btnClearSearch').classList.toggle('hidden', !$('sidebarSearch').value);
+      renderSidebarMarkets();
+    });
+    $('btnClearSearch').addEventListener('click', () => { $('sidebarSearch').value = ''; $('btnClearSearch').classList.add('hidden'); renderSidebarMarkets(); });
+    $('sidebarCatTabs').addEventListener('click', (e) => {
+      const b = e.target.closest('.stab-btn');
+      if (!b) return;
+      state.sidebarCat = b.dataset.cat;
+      $('sidebarCatTabs').querySelectorAll('.stab-btn').forEach((x) => x.classList.toggle('active', x === b));
+      renderSidebarMarkets();
+    });
+    $('sidebarSortSelect').addEventListener('change', (e) => { state.sidebarSort = e.target.value; renderSidebarMarkets(); });
+    $('sidebarMarketList').addEventListener('click', (e) => {
+      const star = e.target.closest('[data-star-sym]');
+      if (star) {
+        e.stopPropagation();
+        const id = star.dataset.starSym;
+        if (state.watchlist.has(id)) state.watchlist.delete(id); else state.watchlist.add(id);
+        localStorage.setItem('ma_watchlist_v2', JSON.stringify(Array.from(state.watchlist)));
+        renderSidebarMarkets();
+        renderTradeAssetHeader();
+        return;
+      }
+      const row = e.target.closest('[data-select-sym]');
+      if (row) selectSymbol(row.dataset.selectSym);
+    });
+    $('btnStarActive').addEventListener('click', () => {
+      const m = getSelectedMarket();
+      if (!m) return;
+      if (state.watchlist.has(m.id)) state.watchlist.delete(m.id); else state.watchlist.add(m.id);
+      localStorage.setItem('ma_watchlist_v2', JSON.stringify(Array.from(state.watchlist)));
+      renderSidebarMarkets();
+      renderTradeAssetHeader();
+    });
+
+    // Game switcher & Color Region
     $('activeGameSelect').addEventListener('change', async (e) => {
       state.activeGameId = e.target.value;
       localStorage.setItem('ma_active_game', state.activeGameId);
-      renderGameSelector();
-      renderGamesList();
+      renderGameSelector(); renderGamesList();
       const g = getActiveGame();
       $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
-      updateTicketRulesAndMax();
-      renderTradeMarketList();
-      renderMarketsTable();
-      await refreshPortfolio();
-      await refreshLeaderboard();
+      updateTicketRulesAndMax(); renderSidebarMarkets();
+      await refreshPortfolio(); await refreshLeaderboard();
       if (state.activeTab === 'host' && g?.isHost) refreshHostConsole();
     });
-
-    // Color toggle
     $('btnColorToggle').addEventListener('click', () => {
       state.colorRegion = state.colorRegion === 'us' ? 'asia' : 'us';
       localStorage.setItem('ma_color_region', state.colorRegion);
       applyColorRegion();
     });
 
-    // Modals close
-    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
-    $('btnLegal').addEventListener('click', () => openModal('modalLegal'));
-    $('btnAcceptLegal').addEventListener('click', () => {
-      localStorage.setItem('ma_legal_ack_v1', '1');
-      closeModal('modalLegal');
-    });
-    $('btnAuthAction').addEventListener('click', () => (state.user ? openModal('modalSettings') : openModal('modalAuth')));
-    $('btnSettings').addEventListener('click', () => {
-      $('settingsServerUrl').value = api.baseUrl;
-      openModal('modalSettings');
-    });
-    $('btnDeleteAccount').addEventListener('click', async () => {
-      if (!confirm('Permanently delete your account and all simulated trading data? This cannot be undone.')) return;
-      try {
-        await api.deleteMyAccount();
-        showToast('Your account and data have been permanently deleted.');
-        setTimeout(() => location.reload(), 600);
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
-    $('btnResetMyAccount').addEventListener('click', async () => {
-      const game = getActiveGame();
-      if (!game) return;
-      if (!confirm(`Reset your simulated portfolio in "${game.name}" back to ${fmtMoney(game.startingCash)}?`)) return;
-      try {
-        await api.resetMyAccount(game.id);
-        showToast('Portfolio reset to starting cash.');
-        await refreshPortfolio();
-        refreshLeaderboard();
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
-
-    // Auth modal tabs & demo buttons
-    $('authTabLogin').addEventListener('click', () => {
-      $('authTabLogin').classList.add('active'); $('authTabRegister').classList.remove('active');
-      $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden');
-    });
-    $('authTabRegister').addEventListener('click', () => {
-      $('authTabRegister').classList.add('active'); $('authTabLogin').classList.remove('active');
-      $('registerForm').classList.remove('hidden'); $('loginForm').classList.add('hidden');
-    });
-    document.querySelectorAll('[data-demo-user]').forEach((b) =>
-      b.addEventListener('click', () => {
-        $('loginUsername').value = b.dataset.demoUser;
-        $('loginPassword').value = b.dataset.demoPass;
-        $('loginForm').requestSubmit();
-      })
-    );
-
-    $('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      $('loginError').textContent = '';
-      try {
-        const res = await api.login({ username: $('loginUsername').value, password: $('loginPassword').value });
-        state.user = res.user;
-        closeModal('modalAuth');
-        updateAuthButton();
-        showToast(`Welcome back, ${state.user.displayName}!`);
-        await loadGames();
-        await refreshPortfolio();
-        await refreshLeaderboard();
-      } catch (err) {
-        $('loginError').textContent = err.message;
-      }
-    });
-
-    $('registerForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      $('regError').textContent = '';
-      try {
-        const res = await api.register({
-          displayName: $('regDisplayName').value,
-          username: $('regUsername').value,
-          password: $('regPassword').value,
-          role: $('regRole').value,
-        });
-        state.user = res.user;
-        closeModal('modalAuth');
-        updateAuthButton();
-        showToast(`Account created! Welcome, ${state.user.displayName}.`);
-        await loadGames();
-        await refreshPortfolio();
-      } catch (err) {
-        $('regError').textContent = err.message;
-      }
-    });
-
-    $('btnLogout').addEventListener('click', async () => {
-      await api.logout();
-      state.user = null;
-      state.portfolio = null;
-      closeModal('modalSettings');
-      updateAuthButton();
-      await loadGames();
-      refreshPortfolio();
-      showToast('Signed out.');
-    });
-
-    $('btnSaveSettings').addEventListener('click', () => {
-      api.setServerUrl($('settingsServerUrl').value);
-      location.reload();
-    });
-
-    // Cash presets in Create Game Wizard
-    document.querySelectorAll('.preset-chip[data-cash]').forEach((b) =>
-      b.addEventListener('click', () => { $('cgCash').value = b.dataset.cash; })
-    );
-
-    $('createGameForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      $('cgError').textContent = '';
-      const cats = Array.from(document.querySelectorAll('.cg-cat:checked')).map((c) => c.value);
-      if (cats.length === 0) {
-        $('cgError').textContent = 'Select at least one asset category.';
-        return;
-      }
-      const maxLev = Number($('cgMaxLev').value);
-      try {
-        const res = await api.createGame({
-          name: $('cgName').value,
-          joinCode: $('cgJoinCode').value,
-          description: $('cgDesc').value,
-          startAt: $('cgStartAt').value,
-          endAt: $('cgEndAt').value,
-          visibility: $('cgVisibility').value,
-          startingCash: Number($('cgCash').value),
-          marginEnabled: maxLev > 1,
-          maxLeverage: maxLev,
-          marginMode: $('cgMarginMode').value,
-          maxPositionPct: Number($('cgMaxPosPct').value),
-          feeBps: Number($('cgFeeBps').value),
-          rationaleMode: $('cgRationale').value,
-          allowShorting: $('cgShorting').checked,
-          allowLimitOrders: $('cgLimits').checked,
-          fundingEnabled: $('cgFunding').checked,
-          portfolioVisibility: $('cgShowHoldings').checked ? 'visible' : 'hidden',
-          allowReset: $('cgAllowReset').checked,
-          joinAsPlayer: $('cgJoinAsPlayer').checked,
-          allowedCategories: cats,
-        });
-        closeModal('modalCreateGame');
-        state.activeGameId = res.game.id;
-        localStorage.setItem('ma_active_game', state.activeGameId);
-        showToast(`Competition launched! Join Code: ${res.game.joinCode}`);
-        await loadGames();
-        await refreshPortfolio();
-        await refreshLeaderboard();
-        setActiveTab(res.game.isJoined === false ? 'host' : 'portfolio');
-      } catch (err) {
-        $('cgError').textContent = err.message;
-      }
-    });
-
-    // Quick Join Game
-    $('quickJoinForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.user) return openModal('modalAuth');
-      try {
-        const res = await api.joinGame({ joinCode: $('inputJoinCode').value, teamName: $('inputJoinTeam').value });
-        $('inputJoinCode').value = '';
-        state.activeGameId = res.game.id;
-        localStorage.setItem('ma_active_game', state.activeGameId);
-        showToast(`Joined "${res.game.name}" with ${fmtMoney(res.game.startingCash)}!`);
-        await loadGames();
-        await refreshPortfolio();
-        await refreshLeaderboard();
-        setActiveTab('portfolio');
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
-
-    // Trade terminal controls
-    $('tradeSearchInput').addEventListener('input', renderTradeMarketList);
-    $('tradeCatPills').addEventListener('click', (e) => {
-      const b = e.target.closest('.cat-pill');
-      if (!b) return;
-      state.tradeCatFilter = b.dataset.cat;
-      $('tradeCatPills').querySelectorAll('.cat-pill').forEach((x) => x.classList.toggle('active', x === b));
-      renderTradeMarketList();
-    });
-    $('tradeMarketList').addEventListener('click', (e) => {
-      const row = e.target.closest('[data-select-sym]');
-      if (!row) return;
-      state.selectedSymbolId = row.dataset.selectSym;
-      renderTradeMarketList();
-      renderTradeAssetHeader();
-      renderTickerPositionStrip();
-      updateTicketRulesAndMax();
-      updateTicketPreview();
-      loadSelectedCandles();
-      loadOrderBook();
-    });
-
+    // Chart Toolbar, Popovers, Drawing Rail, Style Bar, Compare, Range Bar, Book
     $('tradeTfButtons').addEventListener('click', (e) => {
       const b = e.target.closest('.tf-btn');
       if (!b) return;
@@ -1184,33 +1278,142 @@
       loadSelectedCandles();
     });
     $('tradeChartTypeButtons').addEventListener('click', (e) => {
-      const b = e.target.closest('.tf-btn');
+      const b = e.target.closest('.pill-btn');
       if (!b) return;
-      if (b.id === 'btnToggleDepth') {
-        state.showDepth = !state.showDepth;
-        b.classList.toggle('active', state.showDepth);
-        $('depthPanel').classList.toggle('hidden', !state.showDepth);
-        setTimeout(() => state.chart?.resize(), 30);
-        if (state.showDepth) loadOrderBook();
-        return;
-      }
       state.tradeChartType = b.dataset.ctype;
-      $('tradeChartTypeButtons').querySelectorAll('.tf-btn[data-ctype]').forEach((x) => x.classList.toggle('active', x === b));
+      $('tradeChartTypeButtons').querySelectorAll('.pill-btn').forEach((x) => x.classList.toggle('active', x === b));
       state.chart?.setChartType(state.tradeChartType);
     });
+    $('rangeButtons').addEventListener('click', (e) => {
+      const b = e.target.closest('.range-btn');
+      if (!b) return;
+      state.tradeRange = b.dataset.range;
+      $('rangeButtons').querySelectorAll('.range-btn').forEach((x) => x.classList.toggle('active', x === b));
+      const cfg = RANGE_TO_INTERVAL[state.tradeRange];
+      if (cfg) {
+        state.tradeInterval = cfg.interval;
+        $('tradeTfButtons').querySelectorAll('.tf-btn').forEach((x) => x.classList.toggle('active', x.dataset.tf === cfg.interval));
+        loadSelectedCandles();
+      }
+    });
 
-    $('btnSideLong').addEventListener('click', () => {
-      state.tradeSide = 'long';
-      $('btnSideLong').classList.add('active');
-      $('btnSideShort').classList.remove('active');
-      updateTicketPreview();
+    $('btnIndicatorsMenu').addEventListener('click', () => {
+      const open = $('indicatorsPopover').classList.contains('hidden');
+      closeAllPopovers();
+      if (open) $('indicatorsPopover').classList.remove('hidden');
     });
-    $('btnSideShort').addEventListener('click', () => {
-      state.tradeSide = 'short';
-      $('btnSideShort').classList.add('active');
-      $('btnSideLong').classList.remove('active');
-      updateTicketPreview();
+    $('btnDrawMenu').addEventListener('click', () => {
+      const open = $('drawingToolsPopover').classList.contains('hidden');
+      closeAllPopovers();
+      if (open) $('drawingToolsPopover').classList.remove('hidden');
     });
+    $('btnCompareMenu').addEventListener('click', () => {
+      const open = $('comparePopover').classList.contains('hidden');
+      closeAllPopovers();
+      if (open) { $('comparePopover').classList.remove('hidden'); renderComparePopover(); }
+    });
+    $('btnAlertToggle').addEventListener('click', () => {
+      const open = $('alertPopover').classList.contains('hidden');
+      closeAllPopovers();
+      if (open) { renderAlertsBadge(); $('alertPopover').classList.remove('hidden'); }
+    });
+    document.querySelectorAll('[data-close-pop]').forEach((b) => b.addEventListener('click', () => $(b.dataset.closePop).classList.add('hidden')));
+
+    $('indicatorQuickBar').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ind]');
+      if (!b) return;
+      state.indicators[b.dataset.ind] = !state.indicators[b.dataset.ind];
+      syncIndicatorUi();
+    });
+    $('indicatorsPopover').addEventListener('change', (e) => {
+      const cb = e.target.closest('input[data-ind]');
+      if (!cb) return;
+      state.indicators[cb.dataset.ind] = cb.checked;
+      syncIndicatorUi();
+    });
+
+    // Drawing tools & style bar
+    $('drawingRail').addEventListener('click', (e) => {
+      const b = e.target.closest('.draw-btn');
+      if (!b) return;
+      if (b.dataset.tool) state.chart?.setActiveTool?.(b.dataset.tool);
+      else if (b.id === 'btnMagnetSnap') { const on = b.classList.toggle('active'); state.chart?.setMagnetMode?.(on); $('chkMagnetSnap').checked = on; }
+      else if (b.id === 'btnUndoDraw') state.chart?.undoDrawing?.();
+      else if (b.id === 'btnClearDraw') state.chart?.clearDrawings?.();
+    });
+    $('drawingToolsPopover').addEventListener('click', (e) => {
+      const item = e.target.closest('.draw-menu-item[data-tool]');
+      if (!item) return;
+      state.chart?.setActiveTool?.(item.dataset.tool);
+      $('drawingToolsPopover').classList.add('hidden');
+    });
+    $('chkStayDraw').addEventListener('change', (e) => state.chart?.setStayInDrawingMode?.(e.target.checked));
+    $('chkMagnetSnap').addEventListener('change', (e) => { state.chart?.setMagnetMode?.(e.target.checked); $('btnMagnetSnap').classList.toggle('active', e.target.checked); });
+    $('chkLockAllDraw').addEventListener('change', (e) => state.chart?.setDrawingsLocked?.(e.target.checked));
+    $('chkShowDraw').addEventListener('change', (e) => state.chart?.setDrawingsVisible?.(e.target.checked));
+
+    $('drawingStyleBar').addEventListener('click', (e) => {
+      const sw = e.target.closest('[data-color]');
+      if (sw) return state.chart?.updateSelectedDrawing?.({ color: sw.dataset.color });
+      const w = e.target.closest('[data-width]');
+      if (w) return state.chart?.updateSelectedDrawing?.({ lineWidth: Number(w.dataset.width) });
+      const st = e.target.closest('[data-style]');
+      if (st) return state.chart?.updateSelectedDrawing?.({ lineStyle: st.dataset.style });
+      if (e.target.id === 'btnDsbDuplicate') state.chart?.duplicateSelectedDrawing?.();
+      if (e.target.id === 'btnDsbDelete') state.chart?.deleteSelectedDrawing?.();
+    });
+
+    // Compare popover
+    $('compareSearchInput').addEventListener('input', renderComparePopover);
+    $('btnClearCompares').addEventListener('click', () => { state.compareIds = []; refreshCompareSeries(); });
+    $('comparePopover').addEventListener('click', (e) => {
+      const add = e.target.closest('[data-add-cmp]');
+      if (add && state.compareIds.length < 9) { state.compareIds.push(add.dataset.addCmp); refreshCompareSeries(); }
+      const rm = e.target.closest('[data-rm-cmp]');
+      if (rm) { state.compareIds = state.compareIds.filter((x) => x !== rm.dataset.rmCmp); refreshCompareSeries(); }
+    });
+    $('compareLegendBar').addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-rm-cmp]');
+      if (rm) { state.compareIds = state.compareIds.filter((x) => x !== rm.dataset.rmCmp); refreshCompareSeries(); }
+    });
+
+    // Alerts form
+    $('alertForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const m = getSelectedMarket();
+      const px = Number($('alertPriceInput').value);
+      if (!m || !Number.isFinite(px) || px <= 0) return;
+      state.alerts[m.id] = state.alerts[m.id] || [];
+      state.alerts[m.id].push({ dir: $('alertDirection').value, price: px });
+      localStorage.setItem('ma_alerts_v2', JSON.stringify(state.alerts));
+      $('alertPriceInput').value = '';
+      renderAlertsBadge(); syncChartLines();
+      showToast(`Alert set on ${m.ticker} at ${fmtPx(px)}`);
+    });
+    $('alertList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-alert]');
+      const m = getSelectedMarket();
+      if (!del || !m || !state.alerts[m.id]) return;
+      state.alerts[m.id].splice(Number(del.dataset.delAlert), 1);
+      localStorage.setItem('ma_alerts_v2', JSON.stringify(state.alerts));
+      renderAlertsBadge(); syncChartLines();
+    });
+
+    // Log / Auto / Reset / Book
+    $('btnLogScale').addEventListener('click', () => { const on = $('btnLogScale').classList.toggle('active'); state.chart?.setLogScale?.(on); });
+    $('btnAutoScale').addEventListener('click', () => state.chart?.enableAutoScale?.());
+    $('btnResetView').addEventListener('click', () => state.chart?.resetView?.());
+    $('btnToggleBook').addEventListener('click', () => {
+      state.showBook = !state.showBook;
+      $('btnToggleBook').classList.toggle('active', state.showBook);
+      $('bookPanel').classList.toggle('hidden', !state.showBook);
+      setTimeout(() => state.chart?.resize(), 30);
+      if (state.showBook) loadOrderBook();
+    });
+
+    // Order Ticket Controls
+    $('btnSideLong').addEventListener('click', () => { state.tradeSide = 'long'; $('btnSideLong').classList.add('active'); $('btnSideShort').classList.remove('active'); updateTicketPreview(); });
+    $('btnSideShort').addEventListener('click', () => { state.tradeSide = 'short'; $('btnSideShort').classList.add('active'); $('btnSideLong').classList.remove('active'); updateTicketPreview(); });
     $('orderTypeGroup').addEventListener('click', (e) => {
       const b = e.target.closest('.seg3-btn');
       if (!b || b.disabled) return;
@@ -1218,253 +1421,264 @@
       $('orderTypeGroup').querySelectorAll('.seg3-btn').forEach((x) => x.classList.toggle('active', x === b));
       const showTrig = state.orderType !== 'market';
       $('triggerPriceField').classList.toggle('hidden', !showTrig);
-      $('triggerPriceLabel').textContent = state.orderType === 'limit' ? 'Limit Price (USD)' : 'Stop Trigger Price (USD)';
-      if (showTrig && !$('inputTriggerPrice').value) {
-        const m = getSelectedMarket();
-        if (m) $('inputTriggerPrice').value = m.price.toFixed(2);
-      }
+      $('triggerPriceLabel').textContent = state.orderType === 'limit' ? 'Limit Price ($)' : 'Stop Trigger Price ($)';
+      if (showTrig && !$('inputTriggerPrice').value && getSelectedMarket()) $('inputTriggerPrice').value = getSelectedMarket().price.toFixed(2);
       updateTicketPreview();
     });
-
-    ['inputOrderSize', 'sizeUnitSelect', 'inputLeverage', 'inputTriggerPrice'].forEach((id) =>
-      $(id).addEventListener('input', updateTicketPreview)
-    );
+    ['inputOrderSize', 'sizeUnitSelect', 'inputLeverage', 'inputTriggerPrice'].forEach((id) => $(id).addEventListener('input', updateTicketPreview));
     document.querySelectorAll('.pct-btn[data-pct]').forEach((b) =>
       b.addEventListener('click', () => {
-        const acct = state.portfolio?.account;
-        const game = getActiveGame();
-        const m = getSelectedMarket();
+        const acct = state.portfolio?.account, game = getActiveGame(), m = getSelectedMarket();
         if (!acct || !game || !m) return;
         const maxCol = Math.min(acct.cashBalance * 0.995, acct.equity * (game.maxPositionPct / 100));
-        const pct = b.dataset.pct === 'max' ? 1 : Number(b.dataset.pct) / 100;
-        const targetCol = Math.max(0, maxCol * pct);
+        const targetCol = Math.max(0, maxCol * (b.dataset.pct === 'max' ? 1 : Number(b.dataset.pct) / 100));
         const lev = game.marginEnabled ? Number($('inputLeverage').value) || 1 : 1;
         const unit = $('sizeUnitSelect').value;
-        if (unit === 'margin') $('inputOrderSize').value = targetCol.toFixed(2);
-        else if (unit === 'notional') $('inputOrderSize').value = (targetCol * lev).toFixed(2);
-        else $('inputOrderSize').value = ((targetCol * lev) / m.price).toFixed(4);
+        $('inputOrderSize').value = unit === 'margin' ? targetCol.toFixed(2) : unit === 'notional' ? (targetCol * lev).toFixed(2) : ((targetCol * lev) / m.price).toFixed(4);
         updateTicketPreview();
       })
     );
     $('btnSubmitOrder').addEventListener('click', submitOrder);
 
-    // Markets explorer filters & Trade button
-    $('marketsSearchInput').addEventListener('input', renderMarketsTable);
-    $('marketsCatSelect').addEventListener('change', renderMarketsTable);
-    $('marketsTableBody').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-trade-sym]');
+    // Portfolio Performance Mode toggle
+    $('pfPerfMode').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
       if (!b) return;
-      state.selectedSymbolId = b.dataset.tradeSym;
-      setActiveTab('trade');
-      renderTradeMarketList();
-      renderTradeAssetHeader();
-      renderTickerPositionStrip();
-      updateTicketRulesAndMax();
-      updateTicketPreview();
-      loadSelectedCandles();
-      loadOrderBook();
+      state.pfPerfMode = b.dataset.pfmode;
+      $('pfPerfMode').querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      if (state.portfolio) drawEquityCurve(state.portfolio.snapshots, state.portfolio.game.startingCash, state.portfolio.account.equity);
     });
 
-    // Portfolio & Ticker Strip delegated actions (Close, SL/TP, Cancel Order, Jump Symbol)
-    document.body.addEventListener('click', async (e) => {
-      const jump = e.target.closest('[data-jump-sym]');
-      if (jump) {
-        state.selectedSymbolId = jump.dataset.jumpSym;
+    // Modals, Legal, Auth, Settings, Create Game, Join, Host Controls
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
+    $('btnLegal').addEventListener('click', () => openModal('modalLegal'));
+    $('btnAcceptLegal').addEventListener('click', () => { localStorage.setItem('ma_legal_ack_v1', '1'); closeModal('modalLegal'); });
+    $('btnAuthAction').addEventListener('click', () => (state.user ? openModal('modalSettings') : openModal('modalAuth')));
+    $('btnSettings').addEventListener('click', () => { $('settingsServerUrl').value = api.baseUrl; openModal('modalSettings'); });
+    $('btnSaveSettings').addEventListener('click', () => { api.setServerUrl($('settingsServerUrl').value); location.reload(); });
+    $('btnLogout').addEventListener('click', async () => { await api.logout(); state.user = null; state.portfolio = null; closeModal('modalSettings'); updateAuthButton(); await loadGames(); refreshPortfolio(); showToast('Signed out.'); });
+    $('btnDeleteAccount').addEventListener('click', async () => {
+      if (!confirm('Permanently delete your account and all simulated trading data?')) return;
+      await api.deleteMyAccount(); showToast('Account and data deleted.'); setTimeout(() => location.reload(), 500);
+    });
+    $('btnResetMyAccount').addEventListener('click', async () => {
+      const g = getActiveGame();
+      if (!g || !confirm(`Reset your portfolio in "${g.name}" back to ${fmtMoney(g.startingCash)}?`)) return;
+      await api.resetMyAccount(g.id); showToast('Portfolio reset.'); await refreshPortfolio(); refreshLeaderboard();
+    });
+
+    $('authTabLogin').addEventListener('click', () => { $('authTabLogin').classList.add('active'); $('authTabRegister').classList.remove('active'); $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden'); });
+    $('authTabRegister').addEventListener('click', () => { $('authTabRegister').classList.add('active'); $('authTabLogin').classList.remove('active'); $('registerForm').classList.remove('hidden'); $('loginForm').classList.add('hidden'); });
+    document.querySelectorAll('[data-demo-user]').forEach((b) => b.addEventListener('click', () => { $('loginUsername').value = b.dataset.demoUser; $('loginPassword').value = b.dataset.demoPass; $('loginForm').requestSubmit(); }));
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); $('loginError').textContent = '';
+      try {
+        const res = await api.login({ username: $('loginUsername').value, password: $('loginPassword').value });
+        state.user = res.user; closeModal('modalAuth'); updateAuthButton();
+        showToast(`Welcome back, ${state.user.displayName}!`);
+        await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
+      } catch (err) { $('loginError').textContent = err.message; }
+    });
+    $('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); $('regError').textContent = '';
+      try {
+        const res = await api.register({ displayName: $('regDisplayName').value, username: $('regUsername').value, password: $('regPassword').value, role: $('regRole').value });
+        state.user = res.user; closeModal('modalAuth'); updateAuthButton();
+        showToast(`Welcome, ${state.user.displayName}!`);
+        await loadGames(); await refreshPortfolio();
+      } catch (err) { $('regError').textContent = err.message; }
+    });
+
+    document.querySelectorAll('.preset-chip[data-cash]').forEach((b) => b.addEventListener('click', () => { $('cgCash').value = b.dataset.cash; }));
+    $('createGameForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); $('cgError').textContent = '';
+      const cats = Array.from(document.querySelectorAll('.cg-cat:checked')).map((c) => c.value);
+      if (!cats.length) { $('cgError').textContent = 'Select at least one asset category.'; return; }
+      const maxLev = Number($('cgMaxLev').value);
+      try {
+        const res = await api.createGame({
+          name: $('cgName').value, joinCode: $('cgJoinCode').value, description: $('cgDesc').value,
+          startAt: $('cgStartAt').value, endAt: $('cgEndAt').value, visibility: $('cgVisibility').value,
+          startingCash: Number($('cgCash').value), marginEnabled: maxLev > 1, maxLeverage: maxLev,
+          marginMode: $('cgMarginMode').value, maxPositionPct: Number($('cgMaxPosPct').value),
+          feeBps: Number($('cgFeeBps').value), rationaleMode: $('cgRationale').value,
+          allowShorting: $('cgShorting').checked, allowLimitOrders: $('cgLimits').checked,
+          fundingEnabled: $('cgFunding').checked, portfolioVisibility: $('cgShowHoldings').checked ? 'visible' : 'hidden',
+          allowReset: $('cgAllowReset').checked, joinAsPlayer: $('cgJoinAsPlayer').checked, allowedCategories: cats,
+        });
+        closeModal('modalCreateGame');
+        state.activeGameId = res.game.id; localStorage.setItem('ma_active_game', state.activeGameId);
+        showToast(`Competition launched! Join Code: ${res.game.joinCode}`);
+        await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
+        setActiveTab(res.game.isJoined === false ? 'host' : 'trade');
+      } catch (err) { $('cgError').textContent = err.message; }
+    });
+
+    $('quickJoinForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.user) return openModal('modalAuth');
+      try {
+        const res = await api.joinGame({ joinCode: $('inputJoinCode').value, teamName: $('inputJoinTeam').value });
+        $('inputJoinCode').value = '';
+        state.activeGameId = res.game.id; localStorage.setItem('ma_active_game', state.activeGameId);
+        showToast(`Joined "${res.game.name}"!`);
+        await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
         setActiveTab('trade');
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    $('lbSortPills').addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
+      if (!b) return;
+      state.leaderboardSort = b.dataset.sort;
+      $('lbSortPills').querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      refreshLeaderboard();
+    });
+
+    $('btnHostPause').addEventListener('click', async () => { await api.setHostGameStatus(getActiveGame().id, 'paused'); showToast('Competition paused.'); await loadGames(); refreshHostConsole(); });
+    $('btnHostResume').addEventListener('click', async () => { await api.setHostGameStatus(getActiveGame().id, 'active'); showToast('Competition resumed.'); await loadGames(); refreshHostConsole(); });
+    $('btnHostEnd').addEventListener('click', async () => { if (!confirm('End this competition and lock final rankings?')) return; await api.setHostGameStatus(getActiveGame().id, 'ended'); showToast('Competition ended.'); await loadGames(); refreshHostConsole(); });
+    $('btnExportStandings').addEventListener('click', async () => { try { await api.downloadCsv(getActiveGame().id, getActiveGame().joinCode, 'standings'); showToast('Standings CSV downloaded.'); } catch (e) { showToast(e.message, true); } });
+    $('btnExportTrades').addEventListener('click', async () => { try { await api.downloadCsv(getActiveGame().id, getActiveGame().joinCode, 'trades'); showToast('Trades CSV downloaded.'); } catch (e) { showToast(e.message, true); } });
+    $('btnHostDelete').addEventListener('click', async () => {
+      const g = getActiveGame();
+      if (!g || !confirm(`Permanently delete "${g.name}" and purge all participant data?`)) return;
+      await api.deleteGame(g.id); showToast('Competition purged.'); await loadGames(); setActiveTab('games'); refreshPortfolio();
+    });
+
+    $('riskEditForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); $('riskEditError').textContent = '';
+      try {
+        await api.updatePositionRisk(getActiveGame().id, $('riskPosId').value, { stopLoss: $('riskSlInput').value, takeProfit: $('riskTpInput').value });
+        closeModal('modalRiskEdit'); showToast('SL/TP updated.'); refreshPortfolio();
+      } catch (err) { $('riskEditError').textContent = err.message; }
+    });
+
+    // Global delegated clicks
+    document.body.addEventListener('click', async (e) => {
+      const exp = e.target.closest('[data-expand-pane]');
+      if (exp) {
+        const symId = state.gridSymbols[Number(exp.dataset.expandPane)];
+        setActiveTab('trade');
+        if (symId) selectSymbol(symId);
         return;
       }
+      const jump = e.target.closest('[data-jump-sym]');
+      if (jump) { setActiveTab('trade'); selectSymbol(jump.dataset.jumpSym); return; }
 
       const closeBtn = e.target.closest('[data-close-pos]');
       if (closeBtn) {
-        const game = getActiveGame();
-        if (!game) return;
-        try {
-          await api.closePosition(game.id, closeBtn.dataset.closePos, Number(closeBtn.dataset.ratio || 1));
-          showToast('Position updated.');
-          await refreshPortfolio();
-          refreshLeaderboard();
-        } catch (err) {
-          showToast(err.message, true);
-        }
+        try { await api.closePosition(getActiveGame().id, closeBtn.dataset.closePos, Number(closeBtn.dataset.ratio || 1)); showToast('Position updated.'); await refreshPortfolio(); refreshLeaderboard(); }
+        catch (err) { showToast(err.message, true); }
         return;
       }
-
       const editRisk = e.target.closest('[data-edit-risk]');
       if (editRisk) {
         const pos = state.portfolio?.account?.positions?.find((p) => p.id === editRisk.dataset.editRisk);
         if (!pos) return;
         $('riskPosId').value = pos.id;
         $('riskModalTitle').textContent = `SL / TP · ${pos.ticker} (${pos.side.toUpperCase()})`;
-        $('riskPosInfo').textContent = `Entry ${fmtPx(pos.entryPrice)} · Mark ${fmtPx(pos.markPrice)} · Est. Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice) : '—'}`;
-        $('riskSlInput').value = pos.stopLoss ?? '';
-        $('riskTpInput').value = pos.takeProfit ?? '';
-        $('riskEditError').textContent = '';
+        $('riskPosInfo').textContent = `Entry ${fmtPx(pos.entryPrice)} · Mark ${fmtPx(pos.markPrice)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice) : '—'}`;
+        $('riskSlInput').value = pos.stopLoss ?? ''; $('riskTpInput').value = pos.takeProfit ?? ''; $('riskEditError').textContent = '';
         openModal('modalRiskEdit');
         return;
       }
-
       const cancelBtn = e.target.closest('[data-cancel-order]');
-      if (cancelBtn) {
-        const game = getActiveGame();
-        try {
-          await api.cancelOrder(game.id, cancelBtn.dataset.cancelOrder);
-          showToast('Order canceled.');
-          refreshPortfolio();
-        } catch (err) {
-          showToast(err.message, true);
-        }
-        return;
-      }
-
+      if (cancelBtn) { await api.cancelOrder(getActiveGame().id, cancelBtn.dataset.cancelOrder); showToast('Order canceled.'); refreshPortfolio(); return; }
       const qJoin = e.target.closest('[data-quick-join]');
       if (qJoin) {
         e.stopPropagation();
         if (!state.user) return openModal('modalAuth');
-        try {
-          const res = await api.joinGame({ joinCode: qJoin.dataset.quickJoin });
-          state.activeGameId = res.game.id;
-          showToast(`Joined "${res.game.name}"!`);
-          await loadGames();
-          await refreshPortfolio();
-          await refreshLeaderboard();
-        } catch (err) {
-          showToast(err.message, true);
-        }
+        try { const res = await api.joinGame({ joinCode: qJoin.dataset.quickJoin }); state.activeGameId = res.game.id; showToast(`Joined "${res.game.name}"!`); await loadGames(); await refreshPortfolio(); await refreshLeaderboard(); }
+        catch (err) { showToast(err.message, true); }
         return;
       }
-
-      const pickGame = e.target.closest('[data-pick-game]');
-      if (pickGame) {
-        state.activeGameId = pickGame.dataset.pickGame;
-        localStorage.setItem('ma_active_game', state.activeGameId);
-        renderGameSelector();
-        renderGamesList();
-        const g = getActiveGame();
-        $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
-        await refreshLeaderboard();
-        await refreshPortfolio();
+      const pick = e.target.closest('[data-pick-game]');
+      if (pick) {
+        state.activeGameId = pick.dataset.pickGame; localStorage.setItem('ma_active_game', state.activeGameId);
+        renderGameSelector(); renderGamesList();
+        const g = getActiveGame(); $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
+        await refreshLeaderboard(); await refreshPortfolio();
         return;
       }
-
       const hostReset = e.target.closest('[data-host-reset]');
-      if (hostReset) {
-        const game = getActiveGame();
-        if (!confirm('Reset this student account back to starting cash and clear open positions?')) return;
-        try {
-          await api.hostResetParticipant(game.id, hostReset.dataset.hostReset);
-          showToast('Student account reset.');
-          refreshHostConsole();
-        } catch (err) {
-          showToast(err.message, true);
-        }
+      if (hostReset && confirm('Reset this student account back to starting cash?')) {
+        await api.hostResetParticipant(getActiveGame().id, hostReset.dataset.hostReset); showToast('Student account reset.'); refreshHostConsole();
       }
     });
 
-    $('riskEditForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const game = getActiveGame();
-      $('riskEditError').textContent = '';
-      try {
-        await api.updatePositionRisk(game.id, $('riskPosId').value, {
-          stopLoss: $('riskSlInput').value,
-          takeProfit: $('riskTpInput').value,
-        });
-        closeModal('modalRiskEdit');
-        showToast('Stop-Loss / Take-Profit updated.');
-        refreshPortfolio();
-      } catch (err) {
-        $('riskEditError').textContent = err.message;
-      }
-    });
-
-    // Leaderboard sort
-    $('lbSortPills').addEventListener('click', (e) => {
-      const b = e.target.closest('.cat-pill');
-      if (!b) return;
-      state.leaderboardSort = b.dataset.sort;
-      $('lbSortPills').querySelectorAll('.cat-pill').forEach((x) => x.classList.toggle('active', x === b));
-      refreshLeaderboard();
-    });
-
-    // Host controls
-    $('btnHostPause').addEventListener('click', async () => {
-      await api.setHostGameStatus(getActiveGame().id, 'paused');
-      showToast('Competition paused.');
-      await loadGames();
-      refreshHostConsole();
-    });
-    $('btnHostResume').addEventListener('click', async () => {
-      await api.setHostGameStatus(getActiveGame().id, 'active');
-      showToast('Competition resumed.');
-      await loadGames();
-      refreshHostConsole();
-    });
-    $('btnHostEnd').addEventListener('click', async () => {
-      if (!confirm('End this competition now and freeze final rankings?')) return;
-      await api.setHostGameStatus(getActiveGame().id, 'ended');
-      showToast('Competition ended. Final standings locked.');
-      await loadGames();
-      refreshHostConsole();
-    });
-    $('btnExportStandings').addEventListener('click', async () => {
-      const g = getActiveGame();
-      if (!g) return;
-      try {
-        await api.downloadCsv(g.id, g.joinCode, 'standings');
-        showToast('Standings CSV downloaded.');
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
-    $('btnExportTrades').addEventListener('click', async () => {
-      const g = getActiveGame();
-      if (!g) return;
-      try {
-        await api.downloadCsv(g.id, g.joinCode, 'trades');
-        showToast('Trades & Rationales CSV downloaded.');
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
-    $('btnHostDelete').addEventListener('click', async () => {
-      const g = getActiveGame();
-      if (!g) return;
-      if (!confirm(`Permanently delete "${g.name}" and purge ALL participant portfolios, trades, and rationales? This cannot be undone.`)) return;
-      try {
-        await api.deleteGame(g.id);
-        showToast('Competition and all participant data permanently deleted.');
-        await loadGames();
-        setActiveTab('games');
-        refreshPortfolio();
-      } catch (err) {
-        showToast(err.message, true);
-      }
+    // Pro Keyboard Shortcuts (HyperStocks Style)
+    document.addEventListener('keydown', (e) => {
+      const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('sidebarSearch').focus(); $('sidebarSearch').select(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '1') { e.preventDefault(); setActiveTab('trade'); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '2') { e.preventDefault(); setActiveTab('grid'); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '3') { e.preventDefault(); setActiveTab('insights'); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '4') { e.preventDefault(); setActiveTab('portfolio'); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '5') { e.preventDefault(); setActiveTab('tools'); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '6') { e.preventDefault(); setActiveTab('games'); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); state.chart?.resetView?.(); return; }
+      if (e.key === 'Escape') { closeAllPopovers(); state.chart?.setActiveTool?.('cursor'); return; }
+      if (inInput || state.activeTab !== 'trade') return;
+      const keyMap = { t: 'trendline', r: 'ray', e: 'extline', h: 'hline', j: 'hray', v: 'vline', p: 'pchannel', c: 'channel', b: 'rect', o: 'ellipse', a: 'arrow', d: 'brush', n: 'note', g: 'pricelabel', f: 'fib', m: 'measure', l: 'position' };
+      const k = e.key.toLowerCase();
+      if (keyMap[k]) state.chart?.setActiveTool?.(keyMap[k]);
+      if (k === 'z') state.chart?.undoDrawing?.();
     });
   }
 
   // ==================== REAL-TIME LIVE UPDATES ====================
   function applyIncomingTicks(prices) {
     if (!prices) return;
+    const flashMap = new Map();
     let selectedUpdated = false;
     for (const [id, px] of Object.entries(prices)) {
       const m = state.marketsById.get(id);
       if (!m) continue;
+      if (px > m.price) flashMap.set(id, 'up');
+      else if (px < m.price) flashMap.set(id, 'down');
       m.price = px;
       m.markPx = px;
       m.change24h = px - m.prevDayPx;
       m.change24hPct = m.prevDayPx > 0 ? (m.change24h / m.prevDayPx) * 100 : 0;
       if (id === state.selectedSymbolId) selectedUpdated = true;
+      state.chart?.upsertCompareTick?.(id, px);
+      state.gridSymbols.forEach((gs, idx) => {
+        if (gs === id && state.gridCharts[idx]) {
+          state.gridCharts[idx].applyLiveTickPrice?.(px);
+          const pxEl = $(`gpPrice-${idx}`);
+          if (pxEl) pxEl.innerHTML = `${fmtPx(px)} <span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span>`;
+        }
+      });
     }
+    checkTriggeredAlerts(prices);
+    renderSidebarMarkets(flashMap);
     if (selectedUpdated) {
       const m = getSelectedMarket();
       if (m) {
         renderTradeAssetHeader();
         state.chart?.applyLiveTickPrice?.(m.price);
         updateTicketPreview();
+        if (state.activeTab === 'insights') renderInsightsView();
       }
     }
-    if (state.activeTab === 'trade') renderTradeMarketList();
-    if (state.activeTab === 'markets') renderMarketsTable();
+  }
+
+  async function loadMarkets() {
+    const res = await api.getMarkets();
+    state.marketMode = res.mode || 'demo';
+    state.markets = res.markets || [];
+    state.marketsById = new Map(state.markets.map((m) => [m.id, m]));
+    if (!state.marketsById.has(state.selectedSymbolId) && state.markets.length > 0) {
+      const nvda = state.markets.find((m) => m.ticker === 'NVDA') || state.markets[0];
+      state.selectedSymbolId = nvda.id;
+    }
+    updateFeedBadge();
+    renderSidebarMarkets();
+    renderTradeAssetHeader();
+    renderAlertsBadge();
+    updateTicketPreview();
   }
 
   async function init() {
@@ -1482,20 +1696,42 @@
     await loadGames();
     updateTicketRulesAndMax();
 
+    // Initialize 5-Calculator Suite with 1-click "Send to Order Ticket"
+    state.toolsPanel = new global.MAToolsPanel({
+      getMarket: (sym) => state.markets.find((m) => m.ticker === sym || m.id === sym),
+      getSelectedMarket,
+      getAccount: () => state.portfolio?.account,
+      getGame: getActiveGame,
+      onSendToTicket: ({ side, qty, leverage, stopLoss, takeProfit }) => {
+        state.tradeSide = side === 'short' ? 'short' : 'long';
+        $('btnSideLong').classList.toggle('active', state.tradeSide === 'long');
+        $('btnSideShort').classList.toggle('active', state.tradeSide === 'short');
+        $('sizeUnitSelect').value = 'qty';
+        $('inputOrderSize').value = String(qty);
+        $('inputLeverage').value = String(leverage || 1);
+        $('inputSL').value = stopLoss ? String(stopLoss) : '';
+        $('inputTP').value = takeProfit ? String(takeProfit) : '';
+        setActiveTab('trade');
+        updateTicketPreview();
+        showToast('Loaded exact calculated size & risk targets into Order Ticket!');
+      },
+    });
+    state.toolsPanel.init();
+
+    ensureMainChart();
+    await loadSelectedCandles();
+
     if (!localStorage.getItem('ma_legal_ack_v1')) {
       openModal('modalLegal');
-    } else if (state.user) {
-      await refreshPortfolio();
-      await refreshLeaderboard();
-    } else if (api.mode === 'server') {
+    } else if (!state.user && api.mode === 'server') {
       openModal('modalAuth');
     }
+
     if (state.user) {
       await refreshPortfolio();
       await refreshLeaderboard();
     }
 
-    // Live SSE stream in server mode
     api.connectStream({
       onMarket: (ev) => {
         if (ev.type === 'ticks') applyIncomingTicks(ev.prices);
@@ -1513,12 +1749,12 @@
       },
     });
 
-    // Periodic refresh for live portfolio P/L & leaderboard
     setInterval(() => {
       if (!state.user) return;
       if (state.activeTab === 'portfolio' || state.activeTab === 'trade') refreshPortfolio();
       if (state.activeTab === 'games') refreshLeaderboard();
       if (state.activeTab === 'host') refreshHostConsole();
+      if (state.activeTab === 'trade' && state.showBook) loadOrderBook();
       renderGameSelector();
     }, 6000);
   }

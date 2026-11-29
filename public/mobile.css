@@ -1,0 +1,59 @@
+/* MarketArena v2.0 — Responsive Tablet & Mobile Layout */
+
+.mobile-bottom-nav { display: none; }
+.mobile-markets-btn { display: none; }
+
+@media (max-width: 1260px) {
+  .portfolio-banner .pb-hide-md { display: none; }
+  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bento-grid, .ins-two-col, .calc-two-col, .games-split { grid-template-columns: 1fr; }
+  .val-grid, .rules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calc-mode-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .order-ticket { width: 280px; min-width: 280px; }
+}
+
+@media (max-width: 960px) {
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  .app-shell { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 58px; }
+  .titlebar { flex-wrap: wrap; height: auto; padding: 6px 10px; }
+  .portfolio-banner { display: none; }
+  .segmented#mainNav { display: none; }
+  .mobile-markets-btn { display: inline-flex; }
+
+  .workspace { flex-direction: column; overflow: visible; }
+  .sidebar {
+    position: fixed; left: 0; top: 48px; bottom: 56px; z-index: 75;
+    width: 290px; max-width: 86vw; box-shadow: 10px 0 40px rgba(0, 0, 0, 0.7);
+    transform: translateX(-105%); transition: transform 0.2s ease;
+  }
+  .sidebar.mobile-open { transform: translateX(0); }
+
+  .trade-body { flex-direction: column; overflow: visible; }
+  .drawing-rail, .book-panel { display: none; }
+  .chart-host { min-height: 320px; height: 340px; }
+  .order-ticket { width: 100%; min-width: 0; border-left: none; border-top: 1px solid var(--border); }
+  .grid-2x2 { grid-template-columns: 1fr; grid-template-rows: repeat(4, 280px); }
+  .podium-grid { grid-template-columns: 1fr; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .calc-mode-tabs { grid-template-columns: repeat(2, 1fr); }
+  .wizard-grid-2, .wizard-grid-3, .checkbox-grid, .legal-cols { grid-template-columns: 1fr; }
+  .popover-panel { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .app-footer { height: auto; padding: 8px 10px; flex-direction: column; align-items: flex-start; }
+
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0; right: 0; bottom: 0; height: 54px; z-index: 80;
+    background: rgba(11, 16, 25, 0.98);
+    border-top: 1px solid var(--border-strong);
+    padding: 4px;
+    gap: 3px;
+  }
+  .mob-nav-btn {
+    background: transparent; border: none; color: var(--text-sec);
+    border-radius: 7px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .mob-nav-btn.active { background: var(--accent-dim); color: var(--accent); }
+}

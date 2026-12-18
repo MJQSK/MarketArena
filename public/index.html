@@ -85,6 +85,10 @@
     <div class="workspace">
       <!-- Left Persistent Watchlist & 24/7 Global Stock Explorer (Always Accessible Across All Stages) -->
       <aside class="sidebar" id="mainSidebar">
+        <div class="mobile-drawer-head">
+          <span>24/7 Markets Explorer</span>
+          <button type="button" id="btnCloseMobileMarkets" class="close-btn" aria-label="Close Markets Drawer">×</button>
+        </div>
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -186,7 +190,7 @@
           </div>
           <div class="toolbar-divider"></div>
           <div class="toolbar-group" id="indicatorQuickBar">
-            <button id="btnIndicatorsMenu" class="pill-btn" title="16 Categorized Indicators">ƒx Indicators <span id="indCountBadge" class="fx-count">2</span></button>
+            <button id="btnIndicatorsMenu" class="pill-btn" title="15 Categorized Indicators">ƒx Indicators <span id="indCountBadge" class="fx-count">2</span></button>
             <button id="btnDrawMenu" class="pill-btn" title="17 Chart Drawing Tools">✎ Draw <span id="drawCountBadge" class="draw-count hidden">0</span></button>
             <button id="btnCompareMenu" class="pill-btn" title="Compare up to 10 vetted assets on this chart">⇄ Compare <span id="compareCountBadge" class="compare-count hidden">0</span></button>
             <button class="pill-btn active" data-ind="volume">Vol</button>
@@ -204,10 +208,10 @@
           </div>
         </section>
 
-        <!-- 16-Indicator Categorized Popover -->
+        <!-- 15-Indicator Categorized Popover -->
         <div id="indicatorsPopover" class="popover-panel hidden">
           <div class="popover-header">
-            <span><strong>ƒx Technical Indicators (16 Built-In)</strong></span>
+            <span><strong>ƒx Technical Indicators (15 Built-In)</strong></span>
             <button class="close-btn" data-close-pop="indicatorsPopover">×</button>
           </div>
           <div class="pop-grid-2">
@@ -706,8 +710,8 @@
                   <div class="field-group"><label>Leverage (×)</label><input id="cRiskLev" type="number" min="1" max="20" step="0.5" value="2" /></div>
                 </div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Account Equity ($)</label><input id="cRiskAcct" type="number" step="100" value="100000" /></div>
-                  <div class="field-group"><label>Risk Per Trade (%)</label><input id="cRiskPct" type="number" step="0.25" value="1.5" /></div>
+                  <div class="field-group"><label for="cRiskAcct">Account Equity ($)</label><input id="cRiskAcct" type="number" step="any" value="100000" /></div>
+                  <div class="field-group"><label for="cRiskPct">Risk Per Trade (%)</label><input id="cRiskPct" type="number" step="0.25" value="1.5" /></div>
                 </div>
                 <div class="split-inputs">
                   <div class="field-group"><label>Entry Price ($)</label><input id="cRiskEntry" type="number" step="any" /></div>
@@ -938,8 +942,8 @@
         <button id="authTabRegister" class="modal-tab">Create Account</button>
       </div>
       <form id="loginForm">
-        <div class="field-group"><label>Username</label><input id="loginUsername" type="text" required placeholder="e.g. alex_chen or teacher" /></div>
-        <div class="field-group"><label>Password</label><input id="loginPassword" type="password" required placeholder="Password" /></div>
+        <div class="field-group"><label for="loginUsername">Username</label><input id="loginUsername" type="text" autocomplete="username" required placeholder="e.g. alex_chen or teacher" /></div>
+        <div class="field-group"><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Password" /></div>
         <div id="loginError" class="form-error"></div>
         <button type="submit" class="btn btn-accent btn-block">Sign In</button>
         <div class="demo-creds">
@@ -952,10 +956,10 @@
       </form>
       <form id="registerForm" class="hidden">
         <div class="inline-alert"><strong>Student Privacy / 学生隐私提示:</strong> Use a classroom nickname only. Do <strong>not</strong> enter legal IDs, phone numbers, or emails.</div>
-        <div class="field-group"><label>Classroom Nickname</label><input id="regDisplayName" type="text" required placeholder="e.g. Jamie Z. or AlphaDesk" /></div>
-        <div class="field-group"><label>Username</label><input id="regUsername" type="text" required placeholder="e.g. jamie_z" /></div>
-        <div class="field-group"><label>Password (6+ chars)</label><input id="regPassword" type="password" required minlength="6" /></div>
-        <div class="field-group"><label>Role</label><select id="regRole"><option value="student">Student / Competitor</option><option value="host">Teacher / Club Advisor (Host)</option></select></div>
+        <div class="field-group"><label for="regDisplayName">Classroom Nickname</label><input id="regDisplayName" type="text" autocomplete="nickname" required placeholder="e.g. Jamie Z. or AlphaDesk" /></div>
+        <div class="field-group"><label for="regUsername">Username</label><input id="regUsername" type="text" autocomplete="username" required placeholder="e.g. jamie_z" /></div>
+        <div class="field-group"><label for="regPassword">Password (6+ chars)</label><input id="regPassword" type="password" autocomplete="new-password" required minlength="6" /></div>
+        <div class="field-group"><label for="regRole">Role</label><select id="regRole"><option value="student">Student / Competitor</option><option value="host">Teacher / Club Advisor (Host)</option></select></div>
         <div id="regError" class="form-error"></div>
         <button type="submit" class="btn btn-accent btn-block">Create Account &amp; Enter</button>
       </form>

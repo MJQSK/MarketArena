@@ -1,0 +1,18 @@
+# MarketArena + Multi-Project Reverse Proxy (Automatic Free HTTPS via Let's Encrypt)
+# ARENA_DOMAIN comes from deploy-vps/.env (e.g. arena.yourdomain.com or 1-2-3-4.sslip.io)
+
+{$ARENA_DOMAIN} {
+    encode zstd gzip
+
+    # Reverse proxy to MarketArena container; flush_interval -1 keeps SSE /api/stream instant
+    reverse_proxy marketarena:3470 {
+        flush_interval -1
+    }
+}
+
+# --- Adding Future Projects Later (same VPS, $0 extra hosting cost) ---
+# Just add a new service to docker-compose.yml and uncomment a 3-line block like:
+#
+# stocks.yourdomain.com {
+#     reverse_proxy hyperstocks_proxy:4000
+# }

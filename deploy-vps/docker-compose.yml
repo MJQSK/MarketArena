@@ -1,0 +1,42 @@
+services:
+  marketarena:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: marketarena
+    restart: unless-stopped
+    environment:
+      PORT: "3470"
+      HOST: "0.0.0.0"
+      MARKETARENA_DB: "/app/data/marketarena.sqlite"
+      MARKETARENA_HOST_PASSWORD: "${MARKETARENA_HOST_PASSWORD:?Set MARKETARENA_HOST_PASSWORD in .env}"
+    volumes:
+      - marketarena_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3470/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: marketarena_caddy
+    restart: unless-stopped
+    depends_on:
+      - marketarena
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ARENA_DOMAIN: "${ARENA_DOMAIN:?Set ARENA_DOMAIN in .env (e.g. arena.yourdomain.com or 1-2-3-4.sslip.io)}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  marketarena_data:
+  caddy_data:
+  caddy_config:

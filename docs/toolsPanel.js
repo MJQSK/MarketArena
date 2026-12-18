@@ -91,6 +91,13 @@
       const label = document.getElementById('toolsActiveSymbol');
       if (label && m) label.textContent = `${m.ticker} · ${fmtPx(m.price)} · Max Game Lev ${maxLev}×`;
 
+      ['cRiskLev', 'cCashLev', 'cTgtLev'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.max = String(maxLev);
+        if (Number(el.value) > maxLev) el.value = String(maxLev);
+      });
+
       setIfEmpty('cCashPx', px.toFixed(2));
       setIfEmpty('cCashFee', String(feeBps));
       setIfEmpty('cRiskAcct', Math.round(eq));

@@ -1,6 +1,7 @@
 /* MarketArena v2.0 — HyperStocks-Grade 24/7 Trading Terminal & Competition Platform Stylesheet */
 
 :root {
+  color-scheme: dark;
   --bg-base: #090d14;
   --bg-panel: #0e141f;
   --bg-elevated: #141d2b;
@@ -85,15 +86,15 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
-  gap: 8px;
+  padding: 0 10px;
+  gap: 6px;
   z-index: 40;
 }
 
 .titlebar-left, .titlebar-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex-shrink: 0;
 }
@@ -124,10 +125,12 @@ html, body {
   color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 7px;
-  padding: 4px 8px;
+  padding: 4px 7px;
   font-size: 11.5px;
   font-weight: 600;
-  max-width: 195px;
+  max-width: 170px;
+  min-width: 90px;
+  flex-shrink: 1;
   cursor: pointer;
 }
 
@@ -135,8 +138,8 @@ html, body {
 .portfolio-banner {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 11px;
+  gap: 9px;
+  padding: 4px 10px;
   border-radius: 8px;
   background: rgba(14, 21, 33, 0.96);
   border: 1px solid rgba(80, 227, 194, 0.22);
@@ -145,8 +148,7 @@ html, body {
   transition: border-color 0.14s ease, background-color 0.14s ease;
   font-family: var(--font-mono);
   min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden;
+  flex-shrink: 0;
 }
 .portfolio-banner:hover {
   border-color: rgba(80, 227, 194, 0.55);
@@ -173,8 +175,8 @@ html, body {
   color: var(--text-sec);
   border: none;
   border-radius: 6px;
-  padding: 4px 9px;
-  font-size: 11.5px;
+  padding: 4px 7px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -461,6 +463,8 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .tf-btn:hover, .pill-btn:hover { background: var(--bg-hover); color: var(--text); }
 .tf-btn.active { background: var(--accent-dim); color: var(--accent); border-color: rgba(80, 227, 194, 0.35); font-weight: 700; }
@@ -575,6 +579,12 @@ html, body {
   min-height: 280px;
   position: relative;
   background: #090d14;
+  overflow: hidden;
+}
+.chart-host canvas, .grid-pane-chart canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
 }
 .ohlc-hud {
   position: absolute;
@@ -676,7 +686,9 @@ html, body {
   display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-muted);
   padding-bottom: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px;
 }
-.book-rows { display: flex; flex-direction: column; gap: 2px; flex: 1; justify-content: center; overflow: hidden; }
+.book-rows { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+#bookAsks { justify-content: flex-end; }
+#bookBids { justify-content: flex-start; }
 .book-row {
   position: relative; display: flex; justify-content: space-between; padding: 2px 4px;
   font-size: 11px; border-radius: 3px; overflow: hidden;
@@ -789,6 +801,8 @@ html, body {
   border-radius: 11px;
   padding: 13px 15px;
   margin-bottom: 12px;
+  min-width: 0;
+  overflow: hidden;
 }
 .card-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -872,7 +886,8 @@ html, body {
 .range52-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, var(--bear), var(--amber), var(--bull)); }
 .range52-pin { position: absolute; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); transform: translateX(-50%); }
 
-.ins-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ins-two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.bento-grid > *, .ins-two-col > *, .calc-two-col > *, .games-split > * { min-width: 0; }
 .driver-list { padding-left: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: #cbd5e1; }
 .ins-desc { font-size: 12.5px; color: #cbd5e1; line-height: 1.55; margin-bottom: 10px; }
 .ins-meta-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
@@ -924,6 +939,7 @@ html, body {
   text-align: left; padding: 7px 9px; font-size: 10px; text-transform: uppercase;
   letter-spacing: 0.04em; color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap;
 }
+.data-table th.num, .data-table th.right { text-align: right; }
 .data-table td { padding: 8px 9px; border-bottom: 1px solid rgba(148, 163, 184, 0.07); vertical-align: middle; }
 .data-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 .data-table tbody tr.is-me { background: rgba(80, 227, 194, 0.09); }

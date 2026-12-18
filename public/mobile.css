@@ -2,9 +2,15 @@
 
 .mobile-bottom-nav { display: none; }
 .mobile-markets-btn { display: none; }
+.mobile-drawer-head { display: none; }
+
+@media (max-width: 1480px) {
+  .brand-tag { display: none; }
+  .portfolio-banner .pb-hide-md { display: none; }
+  .game-select { max-width: 148px; }
+}
 
 @media (max-width: 1260px) {
-  .portfolio-banner .pb-hide-md { display: none; }
   .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bento-grid, .ins-two-col, .calc-two-col, .games-split { grid-template-columns: 1fr; }
   .val-grid, .rules-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -13,29 +19,55 @@
 }
 
 @media (max-width: 960px) {
-  html, body { overflow: auto; height: auto; min-height: 100%; }
+  html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
   .app-shell { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 58px; }
-  .titlebar { flex-wrap: wrap; height: auto; padding: 6px 10px; }
+  .titlebar { flex-wrap: wrap; height: auto; padding: 6px 10px; gap: 6px; }
+  .titlebar-left { width: 100%; justify-content: flex-start; gap: 6px; }
+  .titlebar-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
+  .brand-tag, #gameCountdownPill { display: none !important; }
+  .game-select { flex: 1; min-width: 0; max-width: none; }
   .portfolio-banner { display: none; }
   .segmented#mainNav { display: none; }
   .mobile-markets-btn { display: inline-flex; }
 
   .workspace { flex-direction: column; overflow: visible; }
   .sidebar {
-    position: fixed; left: 0; top: 48px; bottom: 56px; z-index: 75;
-    width: 290px; max-width: 86vw; box-shadow: 10px 0 40px rgba(0, 0, 0, 0.7);
+    position: fixed; left: 0; top: 0; bottom: 54px; z-index: 90;
+    width: 290px; max-width: 86vw; box-shadow: 10px 0 40px rgba(0, 0, 0, 0.78);
     transform: translateX(-105%); transition: transform 0.2s ease;
   }
   .sidebar.mobile-open { transform: translateX(0); }
+  .mobile-drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 10px 4px; border-bottom: 1px solid var(--border);
+    font-size: 12px; font-weight: 800; color: var(--text);
+  }
+
+  .stage { overflow: visible; }
+  .stage-scroll { padding: 10px 10px 24px; overflow-x: hidden; }
+
+  .chart-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 5px 8px;
+  }
+  .chart-toolbar::-webkit-scrollbar { display: none; }
+  .chart-toolbar .toolbar-group { flex-shrink: 0; }
+  .chart-toolbar .toolbar-spacer { display: none; }
 
   .trade-body { flex-direction: column; overflow: visible; }
   .drawing-rail, .book-panel { display: none; }
-  .chart-host { min-height: 320px; height: 340px; }
+  .chart-column { flex: none; overflow: visible; }
+  .chart-wrapper { flex: none; height: 340px; min-height: 340px; max-height: 340px; overflow: hidden; }
+  .chart-host { flex: none; height: 340px; min-height: 340px; max-height: 340px; overflow: hidden; }
   .order-ticket { width: 100%; min-width: 0; border-left: none; border-top: 1px solid var(--border); }
   .grid-2x2 { grid-template-columns: 1fr; grid-template-rows: repeat(4, 280px); }
   .podium-grid { grid-template-columns: 1fr; }
-  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-  .calc-mode-tabs { grid-template-columns: repeat(2, 1fr); }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bento-grid, .ins-two-col, .calc-two-col, .games-split { grid-template-columns: minmax(0, 1fr); }
+  .calc-mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wizard-grid-2, .wizard-grid-3, .checkbox-grid, .legal-cols { grid-template-columns: 1fr; }
   .popover-panel { left: 8px; right: 8px; min-width: 0; max-width: none; }
   .app-footer { height: auto; padding: 8px 10px; flex-direction: column; align-items: flex-start; }

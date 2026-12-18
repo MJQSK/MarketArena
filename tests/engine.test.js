@@ -336,6 +336,73 @@ function runTests() {
     const pFeeAfter = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(feeGame.id, studentA.id);
     assert.equal(pFeeAfter.win_count, 0, 'Net-losing trade after entry+exit fees must not increment win_count');
     assert.equal(pFeeAfter.loss_count, 1, 'Net-losing trade after entry+exit fees must increment loss_count');
+    assert.ok(Math.abs(pFeeAfter.realized_pnl - (pFeeAfter.cash_balance - 10000)) < 0.01, 'realized_pnl must reconcile with equity - startingCash when flat');
+
+    // 8. Round-2 CRITICAL: Cross-margin multi-position deficit must NOT create phantom equity
+    const crossPhantom = engine.createGame(db, teacher.id, {
+      name: 'Cross Phantom Check', startingCash: 100000, marginEnabled: true, marginMode: 'cross',
+      maxLeverage: 5, feeBps: 0, maxPositionPct: 100, allowShorting: true, allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentA.id, { joinCode: crossPhantom.joinCode }, relay);
+    relay.setTestPrice('NVDA', 100);
+    relay.setTestPrice('MSFT', 100);
+    engine.placeOrder(db, studentA.id, crossPhantom.id, { ticker: 'NVDA', side: 'long', orderType: 'market', marginUsd: 50000, leverage: 1 }, relay);
+    engine.placeOrder(db, studentA.id, crossPhantom.id, { ticker: 'MSFT', side: 'short', orderType: 'market', marginUsd: 50000, leverage: 5 }, relay);
+    // MSFT surges +40% -> short loses -$100k, total account equity = $0 -> both positions must be liquidated (no phantom $50k survival!)
+    relay.setTestPrice('MSFT', 140);
+    engine.evaluatePendingOrdersAndRisk(db, relay);
+    const gCrossRow = db.prepare('SELECT * FROM games WHERE id = ?').get(crossPhantom.id);
+    const pCrossAfter = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(crossPhantom.id, studentA.id);
+    const crossStateAfter = engine.computeAccountState(db, gCrossRow, pCrossAfter, relay);
+    assert.equal(Math.round(crossStateAfter.equity), 0, `Wiped cross-margin account must end at $0, not phantom equity (${crossStateAfter.equity})`);
+
+    // 9. Round-2 HIGH: Isolated >100% gap loss must NOT bleed into free cash in computeAccountState
+    const isoSpill = engine.createGame(db, teacher.id, {
+      name: 'Iso Spillover Check', startingCash: 100000, marginEnabled: true, marginMode: 'isolated',
+      maxLeverage: 5, feeBps: 0, maxPositionPct: 100, allowShorting: true, allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentB.id, { joinCode: isoSpill.joinCode }, relay);
+    relay.setTestPrice('AAPL', 100);
+    engine.placeOrder(db, studentB.id, isoSpill.id, { ticker: 'AAPL', side: 'short', orderType: 'market', marginUsd: 10000, leverage: 2 }, relay);
+    relay.setTestPrice('AAPL', 250); // -$30k raw uPnl on $10k isolated margin
+    const spillState = engine.computeAccountState(
+      db,
+      db.prepare('SELECT * FROM games WHERE id = ?').get(isoSpill.id),
+      db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(isoSpill.id, studentB.id),
+      relay
+    );
+    assert.equal(Math.round(spillState.equity), 90000, 'Isolated gap loss beyond margin must not bleed into free cash');
+
+    // 10. Round-2 HIGH: Natural-expiry freezeEndedGame captures LIVE marks even after end_at has passed
+    const natEnd = engine.createGame(db, teacher.id, {
+      name: 'Natural Expiry Live Marks', startingCash: 10000, marginEnabled: false, maxLeverage: 1,
+      feeBps: 0, maxPositionPct: 100, allowedCategories: ['stock'],
+      startAt: now - 5000, endAt: now + 60_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentA.id, { joinCode: natEnd.joinCode }, relay);
+    relay.setTestPrice('NVDA', 100);
+    engine.placeOrder(db, studentA.id, natEnd.id, { ticker: 'NVDA', side: 'long', orderType: 'market', marginUsd: 5000, leverage: 1 }, relay);
+    // Simulate natural expiry: end_at is now in the past, and NVDA moved to 130 BEFORE freeze ran
+    db.prepare('UPDATE games SET end_at = ? WHERE id = ?').run(Date.now() - 1000, natEnd.id);
+    relay.setTestPrice('NVDA', 130);
+    engine.freezeEndedGame(db, natEnd.id, relay);
+    relay.setTestPrice('NVDA', 200); // Post-end move must NOT change frozen equity
+    const lbNat = engine.getLeaderboard(db, natEnd.id, relay, { sortBy: 'return' });
+    assert.equal(Math.round(lbNat[0].equity), 11500, 'Natural expiry must freeze live end-of-game marks ($11,500), not stale $10,000 snapshot');
+
+    // 11. Round-2 CRITICAL: Mass-assignment & SHA-256 session-hash-as-token defenses
+    assert.throws(() => engine.joinGame(db, studentB.id, { gameId: natEnd.id, internalCreatorJoin: true }, relay), /join code/i);
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      assert.throws(() => registerUser(db, { username: 'hackhost', displayName: 'Hack', password: 'password1', role: 'host', allowHostRole: true }), /invite code/i);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
+    const storedHashRow = db.prepare('SELECT token FROM sessions LIMIT 1').get();
+    assert.equal(getUserByToken(db, storedHashRow.token), null, 'Raw stored SHA-256 session digest must NEVER authenticate as a Bearer token');
   });
 
   test('PIPL deletion: host can purge game & student can delete account cleanly', () => {

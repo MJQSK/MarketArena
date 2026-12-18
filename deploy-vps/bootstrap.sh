@@ -30,7 +30,7 @@ cd "${INSTALL_DIR}/deploy-vps"
 
 if [ ! -f .env ]; then
   echo "[3/5] Configuring domain & host password..."
-  PUBLIC_IP="$(curl -fsSL https://api.ipify.org || hostname -I | awk '{print $1}')"
+  PUBLIC_IP="$(curl -fsSL --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')"
   DEFAULT_DOMAIN="${PUBLIC_IP//./-}.sslip.io"
   read -r -p "Domain for MarketArena [${DEFAULT_DOMAIN}]: " INPUT_DOMAIN </dev/tty
   ARENA_DOMAIN="${INPUT_DOMAIN:-$DEFAULT_DOMAIN}"
@@ -42,10 +42,12 @@ if [ ! -f .env ]; then
     exit 1
   fi
 
-  # Escape literal $ as $$ for Docker Compose .env interpolation safety
-  SAFE_PASS="${INPUT_PASS//\$/\$\$}"
+  # Escape \, ", and $ for double-quoted Docker Compose .env safety
+  SAFE_PASS="${INPUT_PASS//\\/\\\\}"
+  SAFE_PASS="${SAFE_PASS//\"/\\\"}"
+  SAFE_PASS="${SAFE_PASS//\$/\$\$}"
   umask 077
-  printf 'ARENA_DOMAIN=%s\nMARKETARENA_HOST_PASSWORD=%s\nMARKETARENA_SEED_DEMO=false\n' "${ARENA_DOMAIN}" "${SAFE_PASS}" > .env
+  printf 'ARENA_DOMAIN=%s\nMARKETARENA_HOST_PASSWORD="%s"\nMARKETARENA_SEED_DEMO=false\n' "${ARENA_DOMAIN}" "${SAFE_PASS}" > .env
   chmod 600 .env
 else
   echo "[3/5] Existing .env found — keeping current configuration."
@@ -61,12 +63,18 @@ chmod +x "${INSTALL_DIR}/deploy-vps/backup-sqlite.sh"
 
 echo ""
 echo "Checking container health..."
+HEALTH_OK=0
 for _ in $(seq 1 15); do
-  if docker exec marketarena node -e "fetch('http://127.0.0.1:3470/api/health').then(r=>r.text()).then(t=>{console.log(t);process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null; then
+  if docker exec marketarena node -e "fetch('http://127.0.0.1:3470/api/health').then(async r=>{if(!r.ok)process.exit(1);console.log(await r.text());process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null; then
+    HEALTH_OK=1
     break
   fi
   sleep 2
 done
+if [ "${HEALTH_OK}" -ne 1 ]; then
+  echo "Warning: container health check did not pass within 30s. Inspect logs with: docker compose logs marketarena" >&2
+  exit 1
+fi
 echo ""
 echo "Done! Open: https://${ARENA_DOMAIN}"
 echo "To update later: cd ${INSTALL_DIR} && git pull && cd deploy-vps && docker compose up -d --build"

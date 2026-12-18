@@ -91,7 +91,7 @@ function getEffectiveMmr(game, leverage) {
   return Math.min(base, 0.5 / L);
 }
 
-function computePositionMetrics(pos, markPx, game, crossExtraBuffer = 0) {
+function computePositionMetrics(pos, markPx, game, crossExtraBuffer = 0, crossAccountRisky = false) {
   const qty = Number(pos.qty);
   const entry = Number(pos.entry_price);
   const margin = Number(pos.allocated_margin);
@@ -111,7 +111,7 @@ function computePositionMetrics(pos, markPx, game, crossExtraBuffer = 0) {
   const mmr = getEffectiveMmr(game, lev);
   const maintenanceMargin = entryNotional * mmr;
   let estLiqPrice = null;
-  if (lev > 1 || pos.side === 'short') {
+  if (lev > 1 || pos.side === 'short' || (pos.margin_mode === 'cross' && crossAccountRisky)) {
     const effectiveBuffer = pos.margin_mode === 'cross' ? margin + crossExtraBuffer : margin;
     if (pos.side === 'long') {
       const liq = entry - (effectiveBuffer - funding - maintenanceMargin) / qty;
@@ -152,7 +152,7 @@ function computePositionMetrics(pos, markPx, game, crossExtraBuffer = 0) {
   };
 }
 
-function computeAccountState(db, gameRow, participantRow, marketRelay) {
+function computeAccountState(db, gameRow, participantRow, marketRelay, { useLiveMarks = false } = {}) {
   const game = formatGame(gameRow);
   const posRows = db.prepare('SELECT * FROM positions WHERE participant_id = ? ORDER BY opened_at DESC').all(participantRow.id);
   const cashBalance = Number(participantRow.cash_balance);
@@ -161,8 +161,12 @@ function computeAccountState(db, gameRow, participantRow, marketRelay) {
   const prelim = posRows.map((p) => {
     const m = marketRelay.getMarket(p.symbol_id) || marketRelay.getMarket(p.ticker);
     const px = m ? m.markPx || m.price : p.entry_price;
-    return computePositionMetrics(p, px, game, 0);
+    return computePositionMetrics(p, px, game, 0, false);
   });
+
+  const hasRiskyPos =
+    prelim.some((p) => p.leverage > 1 || p.side === 'short') ||
+    (game.marginMode === 'cross' && cashBalance < 0);
 
   let positions = prelim;
   if (game.marginMode === 'cross' && posRows.length > 0) {
@@ -172,14 +176,17 @@ function computeAccountState(db, gameRow, participantRow, marketRelay) {
       const px = m ? m.markPx || m.price : p.entry_price;
       const otherNetCushion = totalOtherPnl - (prelim[idx].positionEquity - prelim[idx].maintenanceMargin);
       const crossExtraBuffer = cashBalance + otherNetCushion;
-      return computePositionMetrics(p, px, game, crossExtraBuffer);
+      return computePositionMetrics(p, px, game, crossExtraBuffer, hasRiskyPos);
     });
   }
 
   const marginUsed = positions.reduce((s, p) => s + p.allocatedMargin, 0);
   const totalNotional = positions.reduce((s, p) => s + p.notional, 0);
-  const totalUnrealizedPnl = positions.reduce((s, p) => s + p.netUnrealizedPnl, 0);
-  const hasRiskyPos = positions.some((p) => p.leverage > 1 || p.side === 'short');
+  // Isolated positions cannot bleed negative equity beyond their allocated margin into free cash
+  const totalUnrealizedPnl = positions.reduce(
+    (s, p) => s + (p.marginMode === 'isolated' ? Math.max(-p.allocatedMargin, p.netUnrealizedPnl) : p.netUnrealizedPnl),
+    0
+  );
   const totalMaintenanceMargin = positions.reduce(
     (s, p) => s + (p.leverage > 1 || p.side === 'short' || (game.marginMode === 'cross' && hasRiskyPos) ? p.maintenanceMargin : 0),
     0
@@ -187,16 +194,20 @@ function computeAccountState(db, gameRow, participantRow, marketRelay) {
   let equity = Math.max(0, cashBalance + marginUsed + totalUnrealizedPnl);
   let displayCashBalance = cashBalance;
   let displayUnrealizedPnl = totalUnrealizedPnl;
+  let refNow = Date.now();
 
-  // Freeze final standings & account equity once a competition has ended
-  if (game.status === 'ended') {
+  // Freeze final standings & account equity once a competition has ended (unless explicitly capturing end-time live marks)
+  if (game.status === 'ended' && !useLiveMarks) {
     const finalSnap = db
-      .prepare('SELECT equity, cash_balance, unrealized_pnl FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at DESC LIMIT 1')
+      .prepare('SELECT equity, cash_balance, unrealized_pnl, recorded_at FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at DESC LIMIT 1')
       .get(participantRow.id);
     if (finalSnap) {
       equity = Math.max(0, Number(finalSnap.equity));
       displayCashBalance = Number(finalSnap.cash_balance);
       displayUnrealizedPnl = Number(finalSnap.unrealized_pnl);
+      refNow = Number(finalSnap.recorded_at || game.endAt);
+    } else {
+      refNow = game.endAt;
     }
   }
   const totalReturnDollar = equity - game.startingCash;
@@ -210,7 +221,7 @@ function computeAccountState(db, gameRow, participantRow, marketRelay) {
       : 100;
   const effectiveLeverage = equity > 0 ? totalNotional / equity : 0;
 
-  const dayAgo = Date.now() - 24 * 3600_000;
+  const dayAgo = refNow - 24 * 3600_000;
   const snap24h = db
     .prepare(
       'SELECT equity FROM equity_snapshots WHERE participant_id = ? AND recorded_at <= ? ORDER BY recorded_at DESC LIMIT 1'
@@ -321,7 +332,7 @@ function createGame(db, creatorId, payload, marketRelay) {
     );
 
     if (payload.joinAsPlayer !== false) {
-      joinGame(db, creatorId, { gameId: id, teamName: payload.teamName || '', internalCreatorJoin: true }, marketRelay);
+      joinGame(db, creatorId, { gameId: id, teamName: payload.teamName || '' }, marketRelay, { internalCreatorJoin: true });
     }
 
     return formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(id));
@@ -333,7 +344,7 @@ function deleteGame(db, gameId) {
   return { ok: true };
 }
 
-function joinGame(db, userId, { gameId = null, joinCode = null, teamName = '', internalCreatorJoin = false }, marketRelay) {
+function joinGame(db, userId, { gameId = null, joinCode = null, teamName = '' }, marketRelay, { internalCreatorJoin = false } = {}) {
   const cleanCode = String(joinCode || '').trim().toUpperCase();
   const gameRow = gameId
     ? db.prepare('SELECT * FROM games WHERE id = ?').get(gameId)
@@ -377,8 +388,8 @@ function joinGame(db, userId, { gameId = null, joinCode = null, teamName = '', i
   });
 }
 
-function recordSnapshot(db, gameRow, participantRow, marketRelay, ts = Date.now()) {
-  const state = computeAccountState(db, gameRow, participantRow, marketRelay);
+function recordSnapshot(db, gameRow, participantRow, marketRelay, ts = Date.now(), opts = {}) {
+  const state = computeAccountState(db, gameRow, participantRow, marketRelay, opts);
   const benchPx = marketRelay.getBenchmarkPrice(gameRow.benchmark_symbol || 'SP500');
   db.prepare('UPDATE participants SET peak_equity = ?, max_drawdown_pct = ? WHERE id = ?').run(
     state.peakEquity,
@@ -440,27 +451,6 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
     const grossPnl = (fillPrice - existing.entry_price) * closeQty * dir;
     const netPnl = grossPnl - releasedFunding - closeFee;
 
-    // Enforce isolated-margin loss cap and non-negative cash balance
-    let cashReturn = releasedMargin + netPnl;
-    let effectiveNetPnl = netPnl;
-    if (existing.margin_mode === 'isolated') {
-      cashReturn = Math.max(0, releasedMargin + netPnl);
-      effectiveNetPnl = cashReturn - releasedMargin;
-    }
-    const prevCash = cash;
-    cash = Math.max(0, cash + cashReturn);
-    if (existing.margin_mode !== 'isolated' && prevCash + cashReturn < 0) {
-      effectiveNetPnl = -prevCash - releasedMargin;
-    }
-
-    realizedPnlTotal += effectiveNetPnl;
-    feesTotal += closeFee;
-    tradeCount += 1;
-    // Account for opening fee in win/loss classification so net-losing round-trips are never wins
-    const economicPnl = effectiveNetPnl - releasedEntryFee;
-    if (economicPnl > 0.0001) winCount += 1;
-    else if (economicPnl < -0.0001) lossCount += 1;
-
     if (remainOpenQty <= 1e-9) {
       db.prepare('DELETE FROM positions WHERE id = ?').run(existing.id);
     } else {
@@ -476,6 +466,33 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
       );
     }
 
+    // Enforce isolated-margin loss cap; in cross-margin, only forgive deficit when account is completely flat
+    const remainingPosCount = db.prepare('SELECT COUNT(*) AS c FROM positions WHERE participant_id = ?').get(participantRow.id).c;
+    let cashReturn = releasedMargin + netPnl;
+    let effectiveNetPnl = netPnl;
+    if (existing.margin_mode === 'isolated') {
+      cashReturn = Math.max(0, releasedMargin + netPnl);
+      effectiveNetPnl = cashReturn - releasedMargin;
+    }
+    const prevCash = cash;
+    const rawNextCash = prevCash + cashReturn;
+    if (existing.margin_mode === 'cross' && remainingPosCount > 0) {
+      cash = rawNextCash;
+    } else {
+      cash = Math.max(0, rawNextCash);
+      if (existing.margin_mode !== 'isolated' && rawNextCash < 0) {
+        effectiveNetPnl = -prevCash - releasedMargin;
+      }
+    }
+
+    // Account for opening fee in both realized P/L and win/loss classification so realized_pnl reconciles with equity
+    const economicPnl = effectiveNetPnl - releasedEntryFee;
+    realizedPnlTotal += economicPnl;
+    feesTotal += closeFee;
+    tradeCount += 1;
+    if (economicPnl > 0.0001) winCount += 1;
+    else if (economicPnl < -0.0001) lossCount += 1;
+
     const trId = uid('trd');
     const actionLabel = params.actionLabel || (remainOpenQty <= 1e-9 ? 'close' : 'reduce');
     db.prepare(
@@ -483,9 +500,9 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       trId, participantRow.id, game.id, params.orderId || null, market.id, market.ticker,
-      actionLabel, side, closeQty, fillPrice, closeNotional, existing.leverage, closeFee, effectiveNetPnl, rationale, now
+      actionLabel, side, closeQty, fillPrice, closeNotional, existing.leverage, closeFee, economicPnl, rationale, now
     );
-    tradesCreated.push({ id: trId, action: actionLabel, qty: closeQty, price: fillPrice, realizedPnl: effectiveNetPnl, fee: closeFee });
+    tradesCreated.push({ id: trId, action: actionLabel, qty: closeQty, price: fillPrice, realizedPnl: economicPnl, fee: closeFee });
 
     db.prepare(
       'UPDATE participants SET cash_balance = ?, realized_pnl = ?, total_fees_paid = ?, trade_count = ?, win_count = ?, loss_count = ? WHERE id = ?'
@@ -531,8 +548,8 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
   }
   const availableCashForOpen =
     game.marginMode === 'cross'
-      ? Math.min(cash, Math.max(0, acctBefore.equity - acctBefore.marginUsed))
-      : cash;
+      ? Math.min(Math.max(0, cash), Math.max(0, acctBefore.equity - acctBefore.marginUsed))
+      : Math.max(0, cash);
 
   if (requiredMargin + openFee > availableCashForOpen + 1e-6) {
     throw new Error(
@@ -648,16 +665,6 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     .get(participantRow.id, market.id);
   const isOppositePos = Boolean(existingPos && existingPos.side !== side);
 
-  if (market.tradable === false && !isOppositePos) {
-    throw new Error(`${market.ticker} has insufficient live liquidity right now for new entries.`);
-  }
-  if (!isOppositePos && market.leveragedEtf && !game.marginEnabled) {
-    throw new Error(`${market.ticker} is a leveraged ETF and is disabled in Cash Only (1×) competitions.`);
-  }
-  if (!isOppositePos && market.inverseEtf && !game.allowShorting) {
-    throw new Error(`${market.ticker} is an inverse/short ETF and is disabled when short selling is off.`);
-  }
-
   const orderType = ['market', 'limit', 'stop'].includes(payload.orderType) ? payload.orderType : 'market';
   if (orderType !== 'market' && !game.allowLimitOrders) {
     throw new Error('Limit and Stop orders are disabled in this game.');
@@ -694,6 +701,20 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     throw new Error('Enter a valid order size (shares or USD amount).');
   }
 
+  const reduceOnlyFlag = Boolean(payload.reduceOnly);
+  const netNewQty = isOppositePos ? (reduceOnlyFlag ? 0 : Math.max(0, qty - existingPos.qty)) : qty;
+  if (netNewQty > 1e-9) {
+    if (market.tradable === false) {
+      throw new Error(`${market.ticker} has insufficient live liquidity right now for new entries.`);
+    }
+    if (market.leveragedEtf && !game.marginEnabled) {
+      throw new Error(`${market.ticker} is a leveraged ETF and is disabled in Cash Only (1×) competitions.`);
+    }
+    if (market.inverseEtf && !game.allowShorting) {
+      throw new Error(`${market.ticker} is an inverse/short ETF and is disabled when short selling is off.`);
+    }
+  }
+
   const stopLoss = payload.stopLoss != null && payload.stopLoss !== '' ? Number(payload.stopLoss) : null;
   const takeProfit = payload.takeProfit != null && payload.takeProfit !== '' ? Number(payload.takeProfit) : null;
 
@@ -709,7 +730,7 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
         leverage,
         stopLoss,
         takeProfit,
-        reduceOnly: Boolean(payload.reduceOnly),
+        reduceOnly: reduceOnlyFlag,
         rationale,
       },
       marketRelay
@@ -725,12 +746,10 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     throw new Error('Maximum of 50 open pending orders per competition reached. Cancel an existing order first.');
   }
 
-  const reduceOnlyFlag = Boolean(payload.reduceOnly);
   if (reduceOnlyFlag && !isOppositePos) {
     throw new Error('Reduce-only order requires an existing opposite-side position.');
   }
 
-  const netNewQty = isOppositePos ? (reduceOnlyFlag ? 0 : Math.max(0, qty - existingPos.qty)) : qty;
   if (netNewQty > 1e-9) {
     if (side === 'short' && !game.allowShorting) {
       throw new Error('Short selling is disabled in this game.');
@@ -747,6 +766,9 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     }
 
     const acct = computeAccountState(db, gameRow, participantRow, marketRelay);
+    if (game.marginMode === 'cross' && acct.totalMaintenanceMargin > 0 && acct.equity <= acct.totalMaintenanceMargin) {
+      throw new Error('Account is at or below cross-margin maintenance requirement.');
+    }
     const feeRate = (game.feeBps || 0) / 10_000;
     let reservedCash = 0;
     let reservedSameSymMargin = 0;
@@ -762,7 +784,11 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     const estNotional = netNewQty * refPrice;
     const estMargin = estNotional / leverage;
     const estFee = estNotional * feeRate;
-    const freeCashAfterReserves = Math.max(0, acct.cashBalance - reservedCash);
+    const baseAvail =
+      game.marginMode === 'cross'
+        ? Math.min(Math.max(0, acct.cashBalance), Math.max(0, acct.equity - acct.marginUsed))
+        : Math.max(0, acct.cashBalance);
+    const freeCashAfterReserves = Math.max(0, baseAvail - reservedCash);
     if (estMargin + estFee > freeCashAfterReserves + 1e-6) {
       throw new Error(`Insufficient cash after existing open orders. Needs $${(estMargin + estFee).toFixed(2)}, free available $${freeCashAfterReserves.toFixed(2)}.`);
     }
@@ -906,19 +932,23 @@ function freezeEndedGame(db, gameRowOrId, marketRelay, now = Date.now()) {
     ? db.prepare('SELECT * FROM games WHERE id = ?').get(gameRowOrId)
     : gameRowOrId;
   if (!gameRow) throw new Error('Game not found.');
+  if (gameRow.status === 'ended') return formatGame(gameRow);
   return withTransaction(db, () => {
-    const benchEndPx = marketRelay ? marketRelay.getBenchmarkPrice(gameRow.benchmark_symbol || 'SP500') : null;
-    // Record final live snapshots BEFORE flipping status to 'ended' so computeAccountState uses live marks
-    const allParts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
+    const freshGame = db.prepare('SELECT * FROM games WHERE id = ?').get(gameRow.id);
+    if (!freshGame) throw new Error('Game not found.');
+    if (freshGame.status === 'ended') return formatGame(freshGame);
+    const benchEndPx = marketRelay ? marketRelay.getBenchmarkPrice(freshGame.benchmark_symbol || 'SP500') : null;
+    // Capture final live end-of-game marks even if Date.now() >= end_at
+    const allParts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(freshGame.id);
     for (const p of allParts) {
-      recordSnapshot(db, gameRow, p, marketRelay, now);
+      recordSnapshot(db, freshGame, p, marketRelay, now, { useLiveMarks: true });
     }
     db.prepare("UPDATE games SET status = 'ended', benchmark_end_px = COALESCE(benchmark_end_px, ?) WHERE id = ?").run(
       benchEndPx,
-      gameRow.id
+      freshGame.id
     );
-    db.prepare("UPDATE orders SET status = 'expired', updated_at = ? WHERE game_id = ? AND status = 'open'").run(now, gameRow.id);
-    return formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(gameRow.id));
+    db.prepare("UPDATE orders SET status = 'expired', updated_at = ? WHERE game_id = ? AND status = 'open'").run(now, freshGame.id);
+    return formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(freshGame.id));
   });
 }
 
@@ -931,7 +961,11 @@ function liquidatePosition(db, gameRow, participantRow, pos, fillPrice, marketRe
     const dir = freshPos.side === 'short' ? -1 : 1;
     const grossPnl = (fillPrice - freshPos.entry_price) * freshPos.qty * dir;
     const funding = Number(freshPos.accumulated_funding || 0);
+    const entryFee = Number(freshPos.entry_fee || 0);
     const netPnl = grossPnl - funding;
+
+    db.prepare('DELETE FROM positions WHERE id = ?').run(freshPos.id);
+    const remainingPosCount = db.prepare('SELECT COUNT(*) AS c FROM positions WHERE participant_id = ?').get(freshPart.id).c;
 
     let cashDelta;
     let recordedPnl;
@@ -944,16 +978,27 @@ function liquidatePosition(db, gameRow, participantRow, pos, fillPrice, marketRe
       recordedPnl = netPnl;
     }
 
-    const nextCash = Math.max(0, Number(freshPart.cash_balance) + cashDelta);
-    const winDelta = recordedPnl > 0.0001 ? 1 : 0;
-    const lossDelta = recordedPnl <= 0.0001 ? 1 : 0;
-    db.prepare('DELETE FROM positions WHERE id = ?').run(freshPos.id);
+    const prevCash = Number(freshPart.cash_balance);
+    const rawNextCash = prevCash + cashDelta;
+    let nextCash;
+    if (freshPos.margin_mode === 'cross' && remainingPosCount > 0) {
+      nextCash = rawNextCash;
+    } else {
+      nextCash = Math.max(0, rawNextCash);
+      if (freshPos.margin_mode !== 'isolated' && rawNextCash < 0) {
+        recordedPnl = -prevCash - freshPos.allocated_margin;
+      }
+    }
+
+    const economicPnl = recordedPnl - entryFee;
+    const winDelta = economicPnl > 0.0001 ? 1 : 0;
+    const lossDelta = economicPnl <= 0.0001 ? 1 : 0;
     db.prepare(
       `UPDATE participants
        SET cash_balance = ?, realized_pnl = realized_pnl + ?, trade_count = trade_count + 1,
            win_count = win_count + ?, loss_count = loss_count + ?, liquidation_count = liquidation_count + 1
        WHERE id = ?`
-    ).run(nextCash, recordedPnl, winDelta, lossDelta, freshPart.id);
+    ).run(nextCash, economicPnl, winDelta, lossDelta, freshPart.id);
 
     db.prepare(
       `INSERT INTO trades (id, participant_id, game_id, order_id, symbol_id, ticker, action, side, qty, price, notional, leverage, fee, realized_pnl, rationale, created_at)
@@ -961,7 +1006,7 @@ function liquidatePosition(db, gameRow, participantRow, pos, fillPrice, marketRe
     ).run(
       uid('trd'), freshPart.id, gameRow.id, freshPos.symbol_id, freshPos.ticker,
       freshPos.side === 'long' ? 'short' : 'long', freshPos.qty, fillPrice, freshPos.qty * fillPrice,
-      freshPos.leverage, recordedPnl, now
+      freshPos.leverage, economicPnl, now
     );
 
     recordSnapshot(db, gameRow, db.prepare('SELECT * FROM participants WHERE id = ?').get(freshPart.id), marketRelay, now);
@@ -1066,7 +1111,7 @@ function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now(), onlyGam
         for (let guard = 0; guard < maxSteps; guard++) {
           const latestPart = db.prepare('SELECT * FROM participants WHERE id = ?').get(part.id);
           const state = computeAccountState(db, gameRow, latestPart, marketRelay);
-          const hasRisky = state.positions.some((p) => p.leverage > 1 || p.side === 'short');
+          const hasRisky = state.positions.some((p) => p.leverage > 1 || p.side === 'short') || state.cashBalance < 0;
           if (state.positions.length === 0 || !hasRisky || state.totalMaintenanceMargin <= 0 || state.equity > state.totalMaintenanceMargin) break;
           const worst = [...state.positions].sort((a, b) => a.netUnrealizedPnl - b.netUnrealizedPnl)[0];
           const rawPos = db.prepare('SELECT * FROM positions WHERE id = ?').get(worst.id);
@@ -1216,25 +1261,24 @@ function computeSharpeFromSnapshots(snaps) {
   const ordered = Array.from(buckets.entries()).sort((a, b) => a[0] - b[0]);
   if (ordered.length < 3) return null;
 
-  const rets = [];
+  const obs = [];
   for (let i = 1; i < ordered.length; i++) {
-    const [kPrev, prev] = ordered[i - 1];
-    const [kCur, cur] = ordered[i];
-    const bucketDiff = kCur - kPrev;
-    const elapsedMs = cur.ts - prev.ts;
-    // Skip micro-boundary noise (< 10% of bucket) and normalize multi-bucket gaps cleanly
-    if (prev.equity <= 0 || elapsedMs < bucketMs * 0.1) continue;
-    const rawRet = (cur.equity - prev.equity) / prev.equity;
-    rets.push(bucketDiff > 1 ? rawRet / Math.sqrt(bucketDiff) : rawRet);
+    const [, prev] = ordered[i - 1];
+    const [, cur] = ordered[i];
+    const dt = (cur.ts - prev.ts) / bucketMs;
+    if (prev.equity <= 0 || dt < 0.1) continue;
+    obs.push({ r: (cur.equity - prev.equity) / prev.equity, dt });
   }
-  if (rets.length < 2) return null;
-  const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
-  const variance = rets.reduce((s, r) => s + (r - mean) * (r - mean), 0) / (rets.length - 1);
+  if (obs.length < 2) return null;
+  const totalDt = obs.reduce((s, o) => s + o.dt, 0);
+  if (totalDt <= 0) return null;
+  const mu = obs.reduce((s, o) => s + o.r, 0) / totalDt;
+  const variance = obs.reduce((s, o) => s + ((o.r - mu * o.dt) ** 2) / o.dt, 0) / (obs.length - 1);
   const std = Math.sqrt(variance);
   if (std < 1e-8) return null;
 
   const periodsPerYear = bucketMs === 86_400_000 ? 365 : 365 * 24;
-  const sharpe = (mean / std) * Math.sqrt(periodsPerYear);
+  const sharpe = (mu / std) * Math.sqrt(periodsPerYear);
   return Math.max(-10, Math.min(10, Number(sharpe.toFixed(2))));
 }
 

@@ -16,8 +16,8 @@
     <!-- ==================== UNIFIED PRO TITLEBAR ==================== -->
     <header class="titlebar">
       <div class="titlebar-left">
-        <button id="btnMobileMarkets" class="icon-pill mobile-markets-btn" title="Toggle Markets Drawer">☰</button>
-        <div class="brand" id="brandHome" title="MarketArena — 24/7 Educational Trading Terminal">
+        <button id="btnMobileMarkets" class="icon-pill mobile-markets-btn" title="Toggle Markets Drawer" aria-label="Toggle markets sidebar">☰</button>
+        <div class="brand" id="brandHome" role="button" tabindex="0" title="MarketArena — 24/7 Educational Trading Terminal">
           <svg class="brand-logo" viewBox="0 0 128 128" fill="none" aria-hidden="true">
             <defs>
               <linearGradient id="maHdrBg" x1="10" y1="120" x2="118" y2="8" gradientUnits="userSpaceOnUse">
@@ -83,14 +83,14 @@
       </button>
 
       <div class="titlebar-right">
-        <div class="segmented" id="mainNav" role="tablist">
-          <button class="seg-btn active" data-tab="trade" title="Pro Trading Terminal (⌘1)">Trade</button>
-          <button class="seg-btn" data-tab="grid" title="2×2 Multi-Chart Grid (⌘2)">2×2</button>
-          <button class="seg-btn" data-tab="insights" title="Live Stock Insights &amp; Valuation (⌘3)">Insights</button>
-          <button class="seg-btn" data-tab="portfolio" title="Portfolio Bento &amp; Journal (⌘4)">Portfolio</button>
-          <button class="seg-btn" data-tab="tools" title="5 Live Trading Calculators (⌘5)">Tools</button>
-          <button class="seg-btn" data-tab="games" title="Competitions &amp; Leaderboard (⌘6)">Leaderboard</button>
-          <button class="seg-btn hidden" data-tab="host" id="navHostTab" title="Teacher / Host Command Center">Host</button>
+        <div class="segmented" id="mainNav" role="tablist" aria-label="Primary navigation">
+          <button class="seg-btn active" role="tab" aria-selected="true" data-tab="trade" title="Pro Trading Terminal (⌘1)">Trade</button>
+          <button class="seg-btn" role="tab" aria-selected="false" data-tab="grid" title="2×2 Multi-Chart Grid (⌘2)">2×2</button>
+          <button class="seg-btn" role="tab" aria-selected="false" data-tab="insights" title="Live Stock Insights &amp; Valuation (⌘3)">Insights</button>
+          <button class="seg-btn" role="tab" aria-selected="false" data-tab="portfolio" title="Portfolio Bento &amp; Journal (⌘4)">Portfolio</button>
+          <button class="seg-btn" role="tab" aria-selected="false" data-tab="tools" title="5 Live Trading Calculators (⌘5)">Tools</button>
+          <button class="seg-btn" role="tab" aria-selected="false" data-tab="games" title="Competitions &amp; Leaderboard (⌘6)">Leaderboard</button>
+          <button class="seg-btn hidden" role="tab" aria-selected="false" data-tab="host" id="navHostTab" title="Teacher / Host Command Center">Host</button>
         </div>
 
         <div id="feedPill" class="status-pill" title="24/7 educational market feed status">
@@ -189,7 +189,7 @@
         </section>
 
         <!-- Price Alert Popover -->
-        <div id="alertPopover" class="popover-panel hidden" style="min-width:320px;max-width:360px;">
+        <div id="alertPopover" class="popover-panel hidden">
           <div class="popover-header">
             <span><strong>Price Alerts · <span id="alertPopTicker">NVDA</span></strong></span>
             <button class="close-btn" data-close-pop="alertPopover" aria-label="Close alerts">×</button>
@@ -310,7 +310,7 @@
         </div>
 
         <!-- Multi-Asset Compare Popover (up to 10 vetted assets) -->
-        <div id="comparePopover" class="popover-panel hidden" style="min-width:360px;max-width:440px;">
+        <div id="comparePopover" class="popover-panel hidden">
           <div class="popover-header">
             <span><strong>⇄ Compare on Chart</strong> <em id="compareLimitHint" class="muted-xs" style="margin-left:5px">1 / 10</em></span>
             <div style="display:flex;gap:6px;align-items:center;">
@@ -999,7 +999,7 @@
   </div>
 
   <!-- Create Competition Wizard -->
-  <div id="modalCreateGame" class="modal-backdrop hidden">
+  <div id="modalCreateGame" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Create a New Trading Competition">
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div><h3>Create a New Trading Competition</h3><p class="muted-xs">Lock starting cash, margin/leverage, and rules once — every student starts equal.</p></div>
@@ -1089,7 +1089,7 @@
   </div>
 
   <!-- Edit SL / TP Modal -->
-  <div id="modalRiskEdit" class="modal-backdrop hidden">
+  <div id="modalRiskEdit" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit Stop Loss and Take Profit">
     <div class="modal-card modal-sm">
       <div class="modal-header"><h3 id="riskModalTitle">Edit SL / TP</h3><button class="close-btn" data-close="modalRiskEdit">×</button></div>
       <form id="riskEditForm">
@@ -1124,7 +1124,7 @@
   </div>
 
   <!-- Bilingual Educational & China Compliance Gate -->
-  <div id="modalLegal" class="modal-backdrop hidden">
+  <div id="modalLegal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Educational Simulation Notice and Compliance">
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>

@@ -420,7 +420,23 @@
 
     setGameStatus(gameId, status) {
       const g = this.state.games.find((x) => x.id === gameId);
-      if (g) g.status = status;
+      if (g) {
+        if (status === 'ended' && g.status !== 'ended') {
+          const pf = this.getPortfolio(gameId, { useLiveMarks: true });
+          const a = this.state.accounts[gameId];
+          if (a) {
+            a.snapshots.push({
+              equity: pf.account.equity,
+              cash_balance: a.cashBalance,
+              unrealized_pnl: pf.account.totalUnrealizedPnl,
+              benchmark_px: this.getMarket('SP500')?.price || 6025,
+              recorded_at: Date.now(),
+            });
+            a.openOrders = [];
+          }
+        }
+        g.status = status;
+      }
       this._save();
       return { game: g };
     }
@@ -449,37 +465,51 @@
       return { ok: true };
     }
 
-    getPortfolio(gameId) {
+    getPortfolio(gameId, { useLiveMarks = false } = {}) {
       const game = this.state.games.find((g) => g.id === gameId) || this.state.games[0];
       const a = this.state.accounts[game.id];
-      const positions = a.positions.map((p) => {
+      const prelim = a.positions.map((p) => {
         const m = this.getMarket(p.symbolId) || this.getMarket(p.ticker);
         const px = m ? m.markPx || m.price : p.entryPrice;
         const dir = p.side === 'short' ? -1 : 1;
         const unrealizedPnl = (px - p.entryPrice) * p.qty * dir;
         const mmr = Math.min(0.05, 0.5 / Math.max(1, p.leverage));
         const maintenanceMargin = p.entryPrice * p.qty * mmr;
-        const estLiqPrice =
-          p.leverage > 1 || p.side === 'short'
-            ? p.side === 'long'
-              ? Math.max(0, p.entryPrice - (p.allocatedMargin - maintenanceMargin) / p.qty)
-              : Math.max(0, p.entryPrice + (p.allocatedMargin - maintenanceMargin) / p.qty)
-            : null;
-        return {
-          ...p,
-          markPrice: px,
-          notional: px * p.qty,
-          unrealizedPnl,
-          netUnrealizedPnl: unrealizedPnl,
-          positionEquity: p.allocatedMargin + unrealizedPnl,
-          roePct: p.allocatedMargin > 0 ? (unrealizedPnl / p.allocatedMargin) * 100 : 0,
-          maintenanceMargin,
-          estLiqPrice,
-        };
+        const positionEquity = p.allocatedMargin + unrealizedPnl;
+        return { ...p, markPrice: px, notional: px * p.qty, unrealizedPnl, netUnrealizedPnl: unrealizedPnl, positionEquity, roePct: p.allocatedMargin > 0 ? (unrealizedPnl / p.allocatedMargin) * 100 : 0, maintenanceMargin };
+      });
+      const hasRisky = prelim.some((p) => p.leverage > 1 || p.side === 'short') || (game.marginMode === 'cross' && a.cashBalance < 0);
+      const totalOtherNet = prelim.reduce((s, p) => s + p.positionEquity - p.maintenanceMargin, 0);
+      const positions = prelim.map((p) => {
+        let estLiqPrice = null;
+        if (p.leverage > 1 || p.side === 'short' || (game.marginMode === 'cross' && hasRisky)) {
+          const crossExtra = game.marginMode === 'cross' ? a.cashBalance + (totalOtherNet - (p.positionEquity - p.maintenanceMargin)) : 0;
+          const buf = p.allocatedMargin + crossExtra;
+          estLiqPrice =
+            p.side === 'long'
+              ? Math.max(0, p.entryPrice - (buf - p.maintenanceMargin) / p.qty) || null
+              : Math.max(0, p.entryPrice + (buf - p.maintenanceMargin) / p.qty);
+        }
+        return { ...p, estLiqPrice };
       });
       const marginUsed = positions.reduce((s, p) => s + p.allocatedMargin, 0);
-      const totalUnrealizedPnl = positions.reduce((s, p) => s + p.netUnrealizedPnl, 0);
-      const equity = Math.max(0, a.cashBalance + marginUsed + totalUnrealizedPnl);
+      const totalUnrealizedPnl = positions.reduce(
+        (s, p) => s + (p.marginMode === 'isolated' ? Math.max(-p.allocatedMargin, p.netUnrealizedPnl) : p.netUnrealizedPnl),
+        0
+      );
+      const totalMaintenanceMargin = positions.reduce(
+        (s, p) => s + (p.leverage > 1 || p.side === 'short' || (game.marginMode === 'cross' && hasRisky) ? p.maintenanceMargin : 0),
+        0
+      );
+      let equity = Math.max(0, a.cashBalance + marginUsed + totalUnrealizedPnl);
+      let displayCash = a.cashBalance;
+      let displayUnrealized = totalUnrealizedPnl;
+      if (game.status === 'ended' && !useLiveMarks && a.snapshots.length > 0) {
+        const lastSnap = a.snapshots[a.snapshots.length - 1];
+        equity = Math.max(0, Number(lastSnap.equity));
+        displayCash = Number(lastSnap.cash_balance);
+        displayUnrealized = Number(lastSnap.unrealized_pnl);
+      }
       if (equity > a.peakEquity) a.peakEquity = equity;
       const dd = a.peakEquity > 0 ? ((a.peakEquity - equity) / a.peakEquity) * 100 : 0;
       if (dd > a.maxDrawdownPct) a.maxDrawdownPct = dd;
@@ -489,11 +519,13 @@
         game,
         account: {
           ...a,
+          cashBalance: displayCash,
           equity,
           startingCash: game.startingCash,
           marginUsed,
-          totalUnrealizedPnl,
-          buyingPower: Math.max(0, a.cashBalance * (game.marginEnabled ? game.maxLeverage : 1)),
+          totalMaintenanceMargin,
+          totalUnrealizedPnl: displayUnrealized,
+          buyingPower: Math.max(0, displayCash * (game.marginEnabled ? game.maxLeverage : 1)),
           marginUsagePct: equity > 0 ? Math.min(100, (marginUsed / equity) * 100) : 0,
           effectiveLeverage: equity > 0 ? positions.reduce((s, p) => s + p.notional, 0) / equity : 0,
           totalReturnDollar,
@@ -509,57 +541,91 @@
       };
     }
 
-    _executeFill(game, a, m, { side, qty, leverage, fillPrice, stopLoss, takeProfit, rationale, actionLabel }) {
+    _executeFill(game, a, m, params) {
+      const backup = JSON.parse(JSON.stringify(a));
+      try {
+        return this._executeFillInner(game, a, m, params);
+      } catch (err) {
+        Object.assign(a, backup);
+        throw err;
+      }
+    }
+
+    _executeFillInner(game, a, m, { side, qty, leverage, fillPrice, stopLoss, takeProfit, reduceOnly = false, rationale, actionLabel }) {
       const px = fillPrice || m.markPx || m.price;
       const feeRate = (game.feeBps || 0) / 10_000;
+      const maxLev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m.maxLeverage || 20);
       const existingIdx = a.positions.findIndex((p) => p.symbolId === m.id);
       const existing = existingIdx >= 0 ? a.positions[existingIdx] : null;
 
       // Opposite side -> close/reduce/flip
       if (existing && existing.side !== side) {
-        const closeQty = Math.min(existing.qty, qty);
-        const remainQty = existing.qty - closeQty;
-        const leftover = Math.max(0, qty - closeQty);
-        const releasedMargin = existing.allocatedMargin * (closeQty / existing.qty);
+        const closeQty = Math.abs(qty - existing.qty) <= 1e-8 ? existing.qty : Math.min(existing.qty, qty);
+        const remainQty = Math.max(0, existing.qty - closeQty);
+        const leftover = reduceOnly ? 0 : Math.max(0, qty - closeQty);
+        const closeRatio = closeQty / existing.qty;
+        const releasedMargin = existing.allocatedMargin * closeRatio;
+        const releasedEntryFee = Number(existing.entryFee || 0) * closeRatio;
         const fee = closeQty * px * feeRate;
         const dir = existing.side === 'short' ? -1 : 1;
         const netPnl = (px - existing.entryPrice) * closeQty * dir - fee;
+
+        if (remainQty <= 1e-9) a.positions.splice(existingIdx, 1);
+        else {
+          existing.qty = remainQty;
+          existing.allocatedMargin -= releasedMargin;
+          existing.entryFee = Math.max(0, Number(existing.entryFee || 0) - releasedEntryFee);
+        }
+
         let cashReturn = releasedMargin + netPnl;
         let effectivePnl = netPnl;
         if (existing.marginMode === 'isolated') {
           cashReturn = Math.max(0, releasedMargin + netPnl);
           effectivePnl = cashReturn - releasedMargin;
         }
-        a.cashBalance = Math.max(0, a.cashBalance + cashReturn);
-        a.realizedPnl += effectivePnl;
+        const prevCash = a.cashBalance;
+        const rawNextCash = prevCash + cashReturn;
+        if (existing.marginMode === 'cross' && a.positions.length > 0) {
+          a.cashBalance = rawNextCash;
+        } else {
+          a.cashBalance = Math.max(0, rawNextCash);
+          if (existing.marginMode !== 'isolated' && rawNextCash < 0) {
+            effectivePnl = -prevCash - releasedMargin;
+          }
+        }
+        const economicPnl = effectivePnl - releasedEntryFee;
+        a.realizedPnl += economicPnl;
         a.totalFeesPaid += fee;
         a.tradeCount += 1;
-        if (effectivePnl > 0.0001) a.winCount += 1;
-        else if (effectivePnl < -0.0001) a.lossCount += 1;
+        if (economicPnl > 0.0001) a.winCount += 1;
+        else if (economicPnl < -0.0001) a.lossCount += 1;
 
-        if (remainQty <= 1e-9) a.positions.splice(existingIdx, 1);
-        else {
-          existing.qty = remainQty;
-          existing.allocatedMargin -= releasedMargin;
-        }
         a.trades.unshift({
           id: uid('trd'), ticker: m.ticker, action: actionLabel || (remainQty <= 1e-9 ? 'close' : 'reduce'),
           side, qty: closeQty, price: px, notional: closeQty * px, leverage: existing.leverage,
-          fee, realized_pnl: netPnl, rationale: rationale || 'Closed position', created_at: Date.now(),
+          fee, realized_pnl: economicPnl, rationale: rationale || 'Closed position', created_at: Date.now(),
         });
         if (leftover > 1e-9 && (side !== 'short' || game.allowShorting)) {
-          this._executeFill(game, a, m, { side, qty: leftover, leverage, fillPrice: px, stopLoss, takeProfit, rationale });
+          this._executeFillInner(game, a, m, { side, qty: leftover, leverage, fillPrice: px, stopLoss, takeProfit, reduceOnly: false, rationale });
         }
         return;
       }
 
+      if (reduceOnly) throw new Error('Reduce-only order requires an existing opposite-side position.');
       if (side === 'short' && !game.allowShorting) throw new Error('Short selling is disabled in this game.');
       const notional = qty * px;
       const marginReq = notional / leverage;
       const fee = notional * feeRate;
-      if (marginReq + fee > a.cashBalance + 1e-6) throw new Error('Insufficient available cash.');
-
       const pf = this.getPortfolio(game.id);
+      if (game.marginMode === 'cross' && pf.account.totalMaintenanceMargin > 0 && pf.account.equity <= pf.account.totalMaintenanceMargin) {
+        throw new Error('Account is at or below cross-margin maintenance requirement.');
+      }
+      const availCash =
+        game.marginMode === 'cross'
+          ? Math.min(Math.max(0, a.cashBalance), Math.max(0, pf.account.equity - pf.account.marginUsed))
+          : Math.max(0, a.cashBalance);
+      if (marginReq + fee > availCash + 1e-6) throw new Error('Insufficient available cash.');
+
       const maxCol = pf.account.equity * (game.maxPositionPct / 100);
       if ((existing ? existing.allocatedMargin : 0) + marginReq > maxCol + 0.01) {
         throw new Error(`Exceeds max single-position limit (${game.maxPositionPct}% of equity).`);
@@ -585,15 +651,16 @@
         existing.entryPrice = (existing.entryPrice * existing.qty + px * qty) / nq;
         existing.qty = nq;
         existing.allocatedMargin += marginReq;
+        existing.entryFee = Number(existing.entryFee || 0) + fee;
         const rawLev = (nq * existing.entryPrice) / existing.allocatedMargin;
-        existing.leverage = rawLev <= 1 + 1e-6 ? 1 : Math.min(game.maxLeverage, rawLev);
+        existing.leverage = rawLev <= 1 + 1e-6 ? 1 : Math.min(maxLev, rawLev);
         if (stopLoss) existing.stopLoss = stopLoss;
         if (takeProfit) existing.takeProfit = takeProfit;
       } else {
         a.positions.unshift({
           id: uid('pos'), symbolId: m.id, ticker: m.ticker, companyName: m.companyName,
           category: m.category, side, qty, entryPrice: px, leverage, marginMode: game.marginMode,
-          allocatedMargin: marginReq, stopLoss: stopLoss || null, takeProfit: takeProfit || null,
+          allocatedMargin: marginReq, entryFee: fee, stopLoss: stopLoss || null, takeProfit: takeProfit || null,
           rationale: rationale || '', openedAt: Date.now(),
         });
       }
@@ -613,11 +680,12 @@
       if (!m) throw new Error('Market symbol not found.');
       if (!game.allowedCategories.includes(m.category)) throw new Error(`Category "${m.category}" is disabled in this game.`);
 
-      const side = payload.side === 'short' ? 'short' : 'long';
+      const side = payload.side === 'short' || payload.side === 'sell' ? 'short' : 'long';
       const orderType = ['market', 'limit', 'stop'].includes(payload.orderType) ? payload.orderType : 'market';
       if (orderType !== 'market' && !game.allowLimitOrders) throw new Error('Limit and Stop orders are disabled in this game.');
       const rationale = String(payload.rationale || '').trim();
-      if (game.rationaleMode === 'required' && rationale.length < 5) throw new Error('Trade rationale is required in this game.');
+      const reduceOnly = Boolean(payload.reduceOnly);
+      if (game.rationaleMode === 'required' && !reduceOnly && rationale.length < 5) throw new Error('Trade rationale is required in this game.');
 
       const lev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m.maxLeverage || 20, Math.max(1, Number(payload.leverage) || 1));
       const refPx = orderType === 'limit' ? Number(payload.limitPrice) : orderType === 'stop' ? Number(payload.stopPrice) : (m.markPx || m.price);
@@ -632,18 +700,44 @@
       const tp = payload.takeProfit ? Number(payload.takeProfit) : null;
 
       if (orderType === 'market') {
-        this._executeFill(game, a, m, { side, qty, leverage: lev, fillPrice: refPx, stopLoss: sl, takeProfit: tp, rationale });
+        this._executeFill(game, a, m, { side, qty, leverage: lev, fillPrice: refPx, stopLoss: sl, takeProfit: tp, reduceOnly, rationale });
         const updated = this.getPortfolio(gameId);
         a.snapshots.push({ equity: updated.account.equity, cash_balance: a.cashBalance, unrealized_pnl: updated.account.totalUnrealizedPnl, benchmark_px: this.getMarket('SP500')?.price || 6025, recorded_at: Date.now() });
         this._save();
         return { status: 'filled' };
       }
 
+      if (a.openOrders.length >= 50) throw new Error('Maximum of 50 open pending orders reached.');
+      const existing = a.positions.find((p) => p.symbolId === m.id);
+      const isOpp = Boolean(existing && existing.side !== side);
+      if (reduceOnly && !isOpp) throw new Error('Reduce-only order requires an existing opposite-side position.');
+      const netNewQty = isOpp ? (reduceOnly ? 0 : Math.max(0, qty - existing.qty)) : qty;
+      if (netNewQty > 1e-9) {
+        if (side === 'short' && !game.allowShorting) throw new Error('Short selling is disabled in this game.');
+        if (sl !== null && ((side === 'long' && sl >= refPx) || (side === 'short' && sl <= refPx) || sl <= 0)) throw new Error('Invalid Stop-Loss relative to order price.');
+        if (tp !== null && ((side === 'long' && tp <= refPx) || (side === 'short' && tp >= refPx) || tp <= 0)) throw new Error('Invalid Take-Profit relative to order price.');
+        const pf = this.getPortfolio(gameId);
+        const feeRate = (game.feeBps || 0) / 10_000;
+        const reserved = a.openOrders.reduce((s, oo) => {
+          if (oo.reduce_only) return s;
+          const oNot = Number(oo.qty) * Number(oo.limit_price || oo.stop_price || 0);
+          return s + oNot / Math.max(1, Number(oo.leverage) || 1) + oNot * feeRate;
+        }, 0);
+        const estNot = netNewQty * refPx;
+        const estNeed = estNot / lev + estNot * feeRate;
+        const baseAvail = game.marginMode === 'cross' ? Math.min(Math.max(0, a.cashBalance), Math.max(0, pf.account.equity - pf.account.marginUsed)) : Math.max(0, a.cashBalance);
+        if (estNeed > Math.max(0, baseAvail - reserved) + 1e-6) throw new Error('Insufficient available cash after open orders.');
+        const maxCol = pf.account.equity * (game.maxPositionPct / 100);
+        if ((existing && existing.side === side ? existing.allocatedMargin : 0) + estNot / lev > maxCol + 0.01) {
+          throw new Error(`Order exceeds max single-position limit (${game.maxPositionPct}% of equity).`);
+        }
+      }
+
       a.openOrders.unshift({
         id: uid('ord'), symbol_id: m.id, ticker: m.ticker, side, order_type: orderType, qty,
         limit_price: orderType === 'limit' ? refPx : null,
         stop_price: orderType === 'stop' ? refPx : null,
-        leverage: lev, stop_loss: sl, take_profit: tp, rationale, status: 'open', created_at: Date.now(),
+        leverage: lev, stop_loss: sl, take_profit: tp, reduce_only: reduceOnly, rationale, status: 'open', created_at: Date.now(),
       });
       this._evaluateAllGames();
       this._save();
@@ -651,6 +745,8 @@
     }
 
     cancelOrder(gameId, orderId) {
+      const g = this.state.games.find((x) => x.id === gameId);
+      if (g && g.status !== 'active') throw new Error(`Cannot cancel orders while competition is ${g.status}.`);
       const a = this.state.accounts[gameId];
       if (!a) return { ok: false };
       a.openOrders = a.openOrders.filter((o) => o.id !== orderId);
@@ -659,6 +755,8 @@
     }
 
     updatePositionRisk(gameId, posId, { stopLoss, takeProfit }) {
+      const g = this.state.games.find((x) => x.id === gameId);
+      if (g && g.status !== 'active') throw new Error(`Cannot edit SL/TP while competition is ${g.status}.`);
       const a = this.state.accounts[gameId];
       const pos = a?.positions?.find((p) => p.id === posId);
       if (!pos) throw new Error('Position not found.');
@@ -680,17 +778,57 @@
 
     closePosition(gameId, posId, ratio = 1) {
       const game = this.state.games.find((g) => g.id === gameId);
+      if (!game) throw new Error('Game not found.');
+      if (game.status !== 'active') throw new Error(`Trading is locked while competition is ${game.status}.`);
       const a = this.state.accounts[game.id];
       const pos = a.positions.find((p) => p.id === posId);
       if (!pos) throw new Error('Position not found.');
       const m = this.getMarket(pos.symbolId) || this.getMarket(pos.ticker);
       const frac = Math.min(1, Math.max(0.01, Number(ratio) || 1));
       const opp = pos.side === 'long' ? 'short' : 'long';
-      this._executeFill(game, a, m, { side: opp, qty: pos.qty * frac, leverage: pos.leverage, rationale: frac >= 0.999 ? 'Closed position' : `Partial close (${Math.round(frac * 100)}%)` });
+      this._executeFill(game, a, m, { side: opp, qty: pos.qty * frac, leverage: pos.leverage, reduceOnly: true, rationale: frac >= 0.999 ? 'Closed position' : `Partial close (${Math.round(frac * 100)}%)` });
       const updated = this.getPortfolio(gameId);
       a.snapshots.push({ equity: updated.account.equity, cash_balance: a.cashBalance, unrealized_pnl: updated.account.totalUnrealizedPnl, benchmark_px: this.getMarket('SP500')?.price || 6025, recorded_at: Date.now() });
       this._save();
       return { ok: true };
+    }
+
+    _liquidateSandboxPos(game, a, idx, px) {
+      const p = a.positions[idx];
+      if (!p) return;
+      const dir = p.side === 'short' ? -1 : 1;
+      const uPnl = (px - p.entryPrice) * p.qty * dir;
+      const entryFee = Number(p.entryFee || 0);
+      a.positions.splice(idx, 1);
+      let cashDelta;
+      let recPnl;
+      if (p.marginMode === 'isolated') {
+        const rem = Math.max(0, p.allocatedMargin + uPnl);
+        cashDelta = rem;
+        recPnl = rem - p.allocatedMargin;
+      } else {
+        cashDelta = p.allocatedMargin + uPnl;
+        recPnl = uPnl;
+      }
+      const prevCash = a.cashBalance;
+      const rawNext = prevCash + cashDelta;
+      if (p.marginMode === 'cross' && a.positions.length > 0) {
+        a.cashBalance = rawNext;
+      } else {
+        a.cashBalance = Math.max(0, rawNext);
+        if (p.marginMode !== 'isolated' && rawNext < 0) recPnl = -prevCash - p.allocatedMargin;
+      }
+      const econPnl = recPnl - entryFee;
+      a.realizedPnl += econPnl;
+      a.liquidationCount += 1;
+      if (econPnl > 0.0001) a.winCount += 1;
+      else a.lossCount += 1;
+      a.tradeCount += 1;
+      a.trades.unshift({
+        id: uid('trd'), ticker: p.ticker, action: 'liquidation', side: p.side === 'long' ? 'short' : 'long',
+        qty: p.qty, price: px, notional: p.qty * px, leverage: p.leverage, fee: 0,
+        realized_pnl: econPnl, rationale: 'Automatic margin liquidation', created_at: Date.now(),
+      });
     }
 
     _evaluateAllGames() {
@@ -711,37 +849,52 @@
             (o.order_type === 'stop' && ((o.side === 'long' && px >= o.stop_price) || (o.side === 'short' && px <= o.stop_price)));
           if (!trig) continue;
           try {
-            this._executeFill(game, a, m, { side: o.side, qty: o.qty, leverage: o.leverage, fillPrice: px, stopLoss: o.stop_loss, takeProfit: o.take_profit, rationale: o.rationale });
+            this._executeFill(game, a, m, { side: o.side, qty: o.qty, leverage: o.leverage, fillPrice: px, stopLoss: o.stop_loss, takeProfit: o.take_profit, reduceOnly: Boolean(o.reduce_only), rationale: o.rationale });
           } catch (_) {}
           a.openOrders.splice(i, 1);
           dirty = true;
         }
 
-        // SL / TP / Isolated liquidation
+        // 2a. Isolated liquidations FIRST
         for (let i = a.positions.length - 1; i >= 0; i--) {
           const p = a.positions[i];
+          if (p.marginMode !== 'isolated' || (p.leverage <= 1 && p.side === 'long')) continue;
           const m = this.getMarket(p.symbolId) || this.getMarket(p.ticker);
           if (!m) continue;
           const px = m.markPx || m.price;
           const dir = p.side === 'short' ? -1 : 1;
           const uPnl = (px - p.entryPrice) * p.qty * dir;
           const mmr = Math.min(0.05, 0.5 / Math.max(1, p.leverage));
-          if ((p.leverage > 1 || p.side === 'short') && p.allocatedMargin + uPnl <= p.entryPrice * p.qty * mmr) {
-            const rem = Math.max(0, p.allocatedMargin + uPnl);
-            a.cashBalance += rem;
-            a.realizedPnl += rem - p.allocatedMargin;
-            a.liquidationCount += 1;
-            a.lossCount += 1;
-            a.tradeCount += 1;
-            a.positions.splice(i, 1);
-            a.trades.unshift({ id: uid('trd'), ticker: p.ticker, action: 'liquidation', side: p.side === 'long' ? 'short' : 'long', qty: p.qty, price: px, notional: p.qty * px, leverage: p.leverage, fee: 0, realized_pnl: rem - p.allocatedMargin, rationale: 'Automatic margin liquidation', created_at: Date.now() });
+          if (p.allocatedMargin + uPnl <= p.entryPrice * p.qty * mmr) {
+            this._liquidateSandboxPos(game, a, i, px);
             dirty = true;
-            continue;
           }
+        }
+
+        // 2b. Cross-margin liquidations BEFORE SL/TP
+        if (game.marginMode === 'cross') {
+          for (let guard = 0; guard < 20; guard++) {
+            const pf = this.getPortfolio(game.id);
+            const hasRisky = pf.account.positions.some((p) => p.leverage > 1 || p.side === 'short') || a.cashBalance < 0;
+            if (!pf.account.positions.length || !hasRisky || pf.account.totalMaintenanceMargin <= 0 || pf.account.equity > pf.account.totalMaintenanceMargin) break;
+            const worst = [...pf.account.positions].sort((x, y) => x.netUnrealizedPnl - y.netUnrealizedPnl)[0];
+            const idx = a.positions.findIndex((p) => p.id === worst.id);
+            if (idx < 0) break;
+            this._liquidateSandboxPos(game, a, idx, worst.markPrice);
+            dirty = true;
+          }
+        }
+
+        // 3. SL / TP on surviving positions
+        for (let i = a.positions.length - 1; i >= 0; i--) {
+          const p = a.positions[i];
+          const m = this.getMarket(p.symbolId) || this.getMarket(p.ticker);
+          if (!m) continue;
+          const px = m.markPx || m.price;
           const hitSl = p.stopLoss != null && ((p.side === 'long' && px <= p.stopLoss) || (p.side === 'short' && px >= p.stopLoss));
           const hitTp = p.takeProfit != null && ((p.side === 'long' && px >= p.takeProfit) || (p.side === 'short' && px <= p.takeProfit));
           if (hitSl || hitTp) {
-            this._executeFill(game, a, m, { side: p.side === 'long' ? 'short' : 'long', qty: p.qty, leverage: p.leverage, fillPrice: px, actionLabel: hitSl ? 'stop_loss' : 'take_profit', rationale: `${hitSl ? 'Stop-Loss' : 'Take-Profit'} triggered at $${px.toFixed(2)}` });
+            this._executeFill(game, a, m, { side: p.side === 'long' ? 'short' : 'long', qty: p.qty, leverage: p.leverage, fillPrice: px, reduceOnly: true, actionLabel: hitSl ? 'stop_loss' : 'take_profit', rationale: `${hitSl ? 'Stop-Loss' : 'Take-Profit'} triggered at $${px.toFixed(2)}` });
             dirty = true;
           }
         }
@@ -791,16 +944,16 @@
         const trades = this.state.accounts[gameId]?.trades || [];
         const lines = ['Timestamp,Nickname,Ticker,Action,Side,Qty,Price,Notional,Leverage,Fee,Realized P/L,Trade Rationale'];
         for (const t of trades) {
-          lines.push([new Date(t.created_at).toISOString(), this.state.user.displayName, t.ticker, t.action, t.side, t.qty, t.price, t.notional.toFixed(2), `${t.leverage}x`, t.fee.toFixed(2), (t.realized_pnl || 0).toFixed(2), t.rationale || ''].map(csvSafe).join(','));
+          lines.push([new Date(t.created_at).toISOString(), this.state.user.displayName, t.ticker, t.action, t.side, t.qty, t.price, t.notional.toFixed(2), `${Number(t.leverage).toFixed(1)}x`, t.fee.toFixed(2), (t.realized_pnl || 0).toFixed(2), t.rationale || ''].map(csvSafe).join(','));
         }
-        return lines.join('\n');
+        return '\uFEFF' + lines.join('\n');
       }
       const lb = this.getLeaderboard(gameId).leaderboard;
       const lines = ['Rank,Nickname,Team,Equity,Return %,Max Drawdown %,Trades,Liquidations'];
       for (const r of lb) {
         lines.push([r.rank, r.displayName, r.teamName, r.equity.toFixed(2), r.totalReturnPct.toFixed(2), r.maxDrawdownPct.toFixed(2), r.tradeCount, r.liquidationCount].map(csvSafe).join(','));
       }
-      return lines.join('\n');
+      return '\uFEFF' + lines.join('\n');
     }
   }
 

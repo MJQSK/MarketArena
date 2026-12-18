@@ -55,7 +55,7 @@ function sanitizeUser(row) {
   };
 }
 
-function registerUser(db, { username, displayName, password, role = 'student', hostInviteCode = '', allowHostRole = false }) {
+function registerUser(db, { username, displayName, password, role = 'student', hostInviteCode = '' }, { allowHostRole = false } = {}) {
   const cleanUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
   if (cleanUser.length < 2 || cleanUser.length > 32) {
     throw new Error('Username must be 2–32 characters (letters, numbers, ., _, -).');
@@ -125,23 +125,36 @@ function createSession(db, userId) {
 }
 
 function getUserByToken(db, token) {
-  if (!token) return null;
+  if (!token || typeof token !== 'string') return null;
   const now = Date.now();
   const tokenHash = hashSessionToken(token);
-  const row = db
-    .prepare(
-      `SELECT u.* FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE (s.token = ? OR s.token = ?) AND s.expires_at > ?`
-    )
-    .get(tokenHash, token, now);
+  const isHexDigest = /^[a-f0-9]{64}$/i.test(token);
+  const row = isHexDigest
+    ? db
+        .prepare(
+          `SELECT u.* FROM sessions s
+           JOIN users u ON u.id = s.user_id
+           WHERE s.token = ? AND s.expires_at > ?`
+        )
+        .get(tokenHash, now)
+    : db
+        .prepare(
+          `SELECT u.* FROM sessions s
+           JOIN users u ON u.id = s.user_id
+           WHERE (s.token = ? OR s.token = ?) AND s.expires_at > ?`
+        )
+        .get(tokenHash, token, now);
   return sanitizeUser(row);
 }
 
 function deleteSession(db, token) {
-  if (!token) return;
+  if (!token || typeof token !== 'string') return;
   const tokenHash = hashSessionToken(token);
-  db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?').run(tokenHash, token);
+  if (/^[a-f0-9]{64}$/i.test(token)) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(tokenHash);
+  } else {
+    db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?').run(tokenHash, token);
+  }
 }
 
 function cleanupExpiredSessions(db, now = Date.now()) {

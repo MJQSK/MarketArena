@@ -50,9 +50,8 @@ chmod 600 "${OUT_FILE}.gz"
 trap - EXIT
 docker exec marketarena rm -f "${TMP_IN_CONTAINER}" >/dev/null 2>&1 || true
 
-# Prune backups older than 14 days only if at least 3 backups remain
-TOTAL="$(find "${BACKUP_DIR}" -maxdepth 1 -name 'marketarena-*.sqlite.gz' | wc -l)"
-if [ "${TOTAL}" -gt 3 ]; then
-  find "${BACKUP_DIR}" -maxdepth 1 -name 'marketarena-*.sqlite.gz' -mtime +14 -delete
-fi
+# Prune backups older than 14 days while always keeping the 3 newest backups
+ls -1t "${BACKUP_DIR}"/marketarena-*.sqlite.gz 2>/dev/null | tail -n +4 | while IFS= read -r f; do
+  [ -n "$(find "$f" -mtime +14 2>/dev/null)" ] && rm -f "$f"
+done
 echo "Backup verified & saved: ${OUT_FILE}.gz"

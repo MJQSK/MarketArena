@@ -57,7 +57,7 @@
         if (!res.valid) return;
         this.onSendToTicket?.({
           side: res.side,
-          qty: Number(res.optShares.toFixed(4)),
+          qty: Math.floor(res.optShares * 1e4) / 1e4,
           leverage: res.leverage,
           stopLoss: res.stopPrice,
           takeProfit: res.targetPrice || null,
@@ -69,7 +69,7 @@
         if (!res.valid) return;
         this.onSendToTicket?.({
           side: 'long',
-          qty: Number(res.exactShares.toFixed(4)),
+          qty: Math.floor(res.exactShares * 1e4) / 1e4,
           leverage: res.leverage,
         });
       });
@@ -153,14 +153,15 @@
       const L = Math.min(this._maxAllowedLev(), Math.max(1, Number(document.getElementById('cRiskLev')?.value) || 1));
       const isShort = side === 'short';
       const rps = isShort ? S - E : E - S;
-      if (!Number.isFinite(E) || E <= 0 || !Number.isFinite(S) || rps <= 0 || !Number.isFinite(acct) || acct <= 0 || !Number.isFinite(riskPct) || riskPct <= 0) {
-        return { valid: false, error: isShort ? 'For Short, Stop-Loss must be ABOVE entry.' : 'For Long, Stop-Loss must be BELOW entry.' };
+      if (!Number.isFinite(E) || E <= 0 || !Number.isFinite(S) || S <= 0 || rps <= 0 || !Number.isFinite(acct) || acct <= 0 || !Number.isFinite(riskPct) || riskPct <= 0) {
+        return { valid: false, error: isShort ? 'For Short, Stop-Loss must be positive and ABOVE entry.' : 'For Long, Stop-Loss must be positive and BELOW entry.' };
       }
       const riskDollars = acct * (riskPct / 100);
       const optShares = riskDollars / rps;
       const notional = optShares * E;
       const marginNeeded = notional / L;
-      const mmr = Math.min(0.05, 0.5 / L);
+      const baseMmr = Number(this.getGame?.()?.maintenanceMarginRate ?? 0.05);
+      const mmr = Math.min(baseMmr, 0.5 / L);
       const estLiq = L > 1 || isShort ? (isShort ? E * (1 + (1 / L - mmr)) : Math.max(0, E * (1 - (1 / L - mmr)))) : null;
       const rew = Number.isFinite(T) && T > 0 ? (isShort ? E - T : T - E) : 0;
       const rr = rew > 0 ? rew / rps : null;
@@ -234,7 +235,7 @@
         const ca = Number(document.getElementById('cDcaCurAvg')?.value) || 0;
         const aq = Number(document.getElementById('cDcaAddQty')?.value) || 0;
         const ap = Number(document.getElementById('cDcaBuyPx')?.value) || 0;
-        if (cq >= 0 && ca >= 0 && aq > 0 && ap > 0 && (cq + aq) > 0) {
+        if (cq >= 0 && ca >= 0 && (cq === 0 || ca > 0) && aq > 0 && ap > 0 && (cq + aq) > 0) {
           const totalCost = cq * ca + aq * ap;
           const newAvg = totalCost / (cq + aq);
           const diffPct = ca > 0 ? ((newAvg - ca) / ca) * 100 : 0;
@@ -262,19 +263,23 @@
           const dir = side === 'short' ? -1 : 1;
           const notional = col * L;
           const sh = notional / E;
-          const mmr = Math.min(0.05, 0.5 / L);
-          const pnl = (T - E) * sh * dir;
+          const baseMmr = Number(this.getGame?.()?.maintenanceMarginRate ?? 0.05);
+          const mmr = Math.min(baseMmr, 0.5 / L);
+          const rawPnl = (T - E) * sh * dir;
+          const targetLiq = (L > 1 || side === 'short') && (col + rawPnl <= notional * mmr);
+          const pnl = targetLiq ? Math.max(-col, rawPnl) : rawPnl;
           const roe = (pnl / col) * 100;
           const scenarios = [-10, -5, -2, 2, 5, 10, 20].map((pct) => {
             const p = E * (1 + pct / 100);
             const sp = (p - E) * sh * dir;
             const liq = (L > 1 || side === 'short') && (col + sp <= notional * mmr);
-            const sr = liq ? -100 : (sp / col) * 100;
-            return `<tr><td class="num">${fmtPct(pct)}</td><td class="num">${fmtPx(p)}</td><td class="num ${sp >= 0 ? 'pos-val' : 'neg-val'}">${liq ? 'LIQUIDATED' : fmtMoney(sp, true)}</td><td class="num ${sp >= 0 ? 'pos-val' : 'neg-val'}">${liq ? '-100.00%' : fmtPct(sr)}</td></tr>`;
+            const effPnl = liq ? Math.max(-col, sp) : sp;
+            const sr = Math.max(-100, (effPnl / col) * 100);
+            return `<tr><td class="num">${fmtPct(pct)}</td><td class="num">${fmtPx(p)}</td><td class="num ${effPnl >= 0 ? 'pos-val' : 'neg-val'}">${liq ? `${fmtMoney(effPnl, true)} (LIQ)` : fmtMoney(effPnl, true)}</td><td class="num ${effPnl >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(sr)}</td></tr>`;
           }).join('');
           tOut.innerHTML = `
             <div class="calc-out-grid" style="margin-bottom:10px;">
-              <div class="calc-stat"><span>Projected Net P/L</span><strong class="${pnl >= 0 ? 'pos-val' : 'neg-val'}">${fmtMoney(pnl, true)}</strong></div>
+              <div class="calc-stat"><span>Projected Net P/L${targetLiq ? ' (LIQ)' : ''}</span><strong class="${pnl >= 0 ? 'pos-val' : 'neg-val'}">${fmtMoney(pnl, true)}</strong></div>
               <div class="calc-stat"><span>Return on Margin (ROE)</span><strong class="${roe >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(roe)}</strong></div>
               <div class="calc-stat"><span>Ending Margin Equity</span><strong>${fmtMoney(Math.max(0, col + pnl))}</strong></div>
               <div class="calc-stat"><span>Notional Exposure</span><strong>${fmtMoney(notional)}</strong></div>

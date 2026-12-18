@@ -25,6 +25,7 @@
       this.sse = null;
       this._sseHandlers = null;
       this._sseReconnectTimer = null;
+      this._sseSeq = 0;
       this.onUnauthorized = null;
     }
 
@@ -103,6 +104,7 @@
         if (this.sandbox) this.sandbox.onTickCb = (ev) => this._sseHandlers.onMarket?.(ev);
         return;
       }
+      const seq = ++this._sseSeq;
       if (this._sseReconnectTimer) {
         clearTimeout(this._sseReconnectTimer);
         this._sseReconnectTimer = null;
@@ -115,22 +117,33 @@
       if (this.token) {
         try {
           const tRes = await this._req('POST', '/api/stream-ticket');
+          if (seq !== this._sseSeq) return;
           if (tRes && tRes.ticket) streamUrl += `?ticket=${encodeURIComponent(tRes.ticket)}`;
-        } catch (_) {}
+        } catch (_) {
+          if (seq !== this._sseSeq) return;
+        }
       }
+      if (seq !== this._sseSeq) return;
       const es = new EventSource(streamUrl);
       this.sse = es;
       let hadOpen = false;
       es.onopen = () => {
+        if (this.sse !== es) return;
         const reconnected = hadOpen;
         hadOpen = true;
         this._sseHandlers.onStatus?.({ connected: true, reconnected });
       };
       es.onerror = () => {
+        if (this.sse !== es) return;
         this._sseHandlers.onStatus?.({ connected: false });
-        if (es.readyState === EventSource.CLOSED && this.sse === es) {
-          this.sse = null;
-          this._sseReconnectTimer = setTimeout(() => this.connectStream(), 4000);
+        // Always close & mint a fresh ticket on drop so single-use SSE tickets never silently de-auth
+        try { es.close(); } catch (_) {}
+        this.sse = null;
+        if (!this._sseReconnectTimer) {
+          this._sseReconnectTimer = setTimeout(() => {
+            this._sseReconnectTimer = null;
+            this.connectStream();
+          }, 4000);
         }
       };
       es.addEventListener('market', (e) => {
@@ -291,7 +304,18 @@
         const resp = await fetch(`${this.baseUrl}/api/games/${encodeURIComponent(gameId)}/${path}`, {
           headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
         });
-        if (!resp.ok) throw new Error('CSV export failed.');
+        if (resp.status === 401 && this.token) {
+          this.setToken('');
+          try { this.onUnauthorized?.(); } catch (_) {}
+        }
+        if (!resp.ok) {
+          let errMsg = `CSV export failed (HTTP ${resp.status}).`;
+          try {
+            const j = await resp.json();
+            if (j?.error) errMsg = j.error;
+          } catch (_) {}
+          throw new Error(errMsg);
+        }
         csvText = await resp.text();
       }
       const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });

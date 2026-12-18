@@ -9,8 +9,8 @@
   --border: rgba(148, 163, 184, 0.12);
   --border-strong: rgba(148, 163, 184, 0.24);
   --text: #eef2f7;
-  --text-sec: #8ea0b8;
-  --text-muted: #5a6c85;
+  --text-sec: #94a6be;
+  --text-muted: #7c8fa8;
   --accent: #50e3c2;
   --accent-dim: rgba(80, 227, 194, 0.14);
   --cyan: #38bdf8;
@@ -253,7 +253,13 @@ html, body {
 .btn-primary { background: var(--cyan); color: #051120; }
 .btn-accent { background: var(--accent); color: #051614; }
 .btn-long { background: var(--bull); color: #041710; }
-.btn-short { background: var(--bear); color: #fff; }
+.btn-short { background: #e11d48; color: #fff; }
+body.color-asia .btn-long { background: #e11d48; color: #fff; }
+body.color-asia .btn-short { background: var(--bear); color: #041710; }
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .btn-danger { background: rgba(255, 77, 109, 0.15); color: #ff6b86; border-color: rgba(255, 77, 109, 0.35); }
 .btn-ghost { background: var(--bg-elevated); color: var(--text); border-color: var(--border-strong); }
 .btn-ghost:hover { background: var(--bg-hover); }
@@ -487,6 +493,8 @@ html, body {
   min-width: 440px;
   max-width: 560px;
 }
+#alertPopover { min-width: 320px; max-width: 360px; }
+#comparePopover { min-width: 360px; max-width: 440px; }
 .popover-header {
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
   padding-bottom: 7px; border-bottom: 1px solid var(--border); font-size: 12px;
@@ -862,6 +870,7 @@ html, body {
 #equityCurveCanvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
 
 .donut-layout { display: flex; align-items: center; gap: 16px; }
+#pfDonutCanvas { width: 122px; height: 122px; flex-shrink: 0; }
 .donut-legend { flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
 .donut-leg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .donut-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }

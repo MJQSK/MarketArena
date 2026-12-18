@@ -71,7 +71,10 @@ async function run() {
     const ticketRes = await req('POST', '/api/stream-ticket', {}, login.data.token);
     assert.equal(ticketRes.ok, true);
     assert.ok(typeof ticketRes.data.ticket === 'string' && ticketRes.data.ticket.length >= 20, 'Stream ticket must be issued');
-    console.log('  PASS  Query-string token rejection & single-use SSE stream ticket');
+    // Round-2 HIGH: Invalid/expired ?ticket= on /api/stream MUST return 401 (never silent 200 anon downgrade)
+    const badStream = await req('GET', '/api/stream?ticket=expired_invalid_ticket');
+    assert.equal(badStream.status, 401, 'Invalid or expired SSE ?ticket= must return 401');
+    console.log('  PASS  Query-string token rejection & SSE ticket 401 guard');
     const privGame = await req('POST', '/api/games', {
       name: 'Private Class Cup',
       visibility: 'private',
@@ -88,7 +91,10 @@ async function run() {
     });
     const blocked = await req('GET', `/api/games/${privGame.data.game.id}/leaderboard`, null, outsider.data.token);
     assert.equal(blocked.status, 403, 'Non-member must not read private game leaderboard');
-    console.log('  PASS  Private game access control (403 for non-members)');
+    // Round-2 CRITICAL: Mass-assignment internalCreatorJoin in /api/games/join MUST be rejected
+    const privBypass = await req('POST', '/api/games/join', { gameId: privGame.data.game.id, internalCreatorJoin: true }, outsider.data.token);
+    assert.equal(privBypass.ok, false, 'internalCreatorJoin mass-assignment must not bypass private join code');
+    console.log('  PASS  Private game access control (403 for non-members + mass-assignment defense)');
 
     // Join & trade & verify CSV + Host delete + PIPL account delete
     await req('POST', '/api/games/join', { joinCode: 'PRIV27', teamName: 'Alpha' }, outsider.data.token);

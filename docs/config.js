@@ -1,8 +1,8 @@
 /* MarketArena Client Configuration
-   - Local development (localhost / 127.0.0.1) talks to the local Node.js server ('').
-   - Production (GitHub Pages & direct VPS URL) connects automatically to the live
-     Hong Kong 24/7 multiplayer backend with automatic HTTPS. */
-const _maIsLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+   - GitHub Pages static mirror (mjqsk.github.io) connects automatically to the live
+     Hong Kong 24/7 multiplayer backend with automatic HTTPS.
+   - Local development and any self-hosted server talk to their own same-origin API (''). */
+const _maIsGhPages = window.location.hostname === 'mjqsk.github.io';
 window.MA_CONFIG = {
-  API_BASE: _maIsLocal ? '' : 'https://47-243-153-38.sslip.io',
+  API_BASE: _maIsGhPages ? 'https://47-243-153-38.sslip.io' : '',
 };

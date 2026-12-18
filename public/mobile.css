@@ -20,7 +20,7 @@
 
 @media (max-width: 960px) {
   html, body { overflow-x: hidden; overflow-y: auto; height: auto; min-height: 100%; }
-  .app-shell { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 58px; }
+  .app-shell { height: auto; min-height: 100vh; overflow: visible; padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
   .titlebar { flex-wrap: wrap; height: auto; padding: 6px 10px; gap: 6px; }
   .titlebar-left { width: 100%; justify-content: flex-start; gap: 6px; }
   .titlebar-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
@@ -32,7 +32,7 @@
 
   .workspace { flex-direction: column; overflow: visible; }
   .sidebar {
-    position: fixed; left: 0; top: 0; bottom: 54px; z-index: 90;
+    position: fixed; left: 0; top: 0; bottom: calc(54px + env(safe-area-inset-bottom, 0px)); z-index: 90;
     width: 290px; max-width: 86vw; box-shadow: 10px 0 40px rgba(0, 0, 0, 0.78);
     transform: translateX(-105%); transition: transform 0.2s ease;
   }
@@ -58,7 +58,7 @@
   .chart-toolbar .toolbar-spacer { display: none; }
 
   .trade-body { flex-direction: column; overflow: visible; }
-  .drawing-rail, .book-panel { display: none; }
+  .drawing-rail, .book-panel, #btnToggleBook { display: none; }
   .chart-column { flex: none; overflow: visible; }
   .chart-wrapper { flex: none; height: 340px; min-height: 340px; max-height: 340px; overflow: hidden; }
   .chart-host { flex: none; height: 340px; min-height: 340px; max-height: 340px; overflow: hidden; }
@@ -69,7 +69,13 @@
   .bento-grid, .ins-two-col, .calc-two-col, .games-split { grid-template-columns: minmax(0, 1fr); }
   .calc-mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wizard-grid-2, .wizard-grid-3, .checkbox-grid, .legal-cols { grid-template-columns: 1fr; }
-  .popover-panel { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .popover-panel, #alertPopover, #comparePopover { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .pop-grid-2 { grid-template-columns: 1fr; }
+  .toast { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; max-width: none; text-align: center; }
+  .tf-btn, .pill-btn, .pct-btn { min-height: 32px; padding: 5px 9px; }
+  .range-btn { min-height: 28px; padding: 4px 7px; }
+  .close-btn { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+  .star-mini { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
   .app-footer { height: auto; padding: 8px 10px; flex-direction: column; align-items: flex-start; }
 
   .mobile-bottom-nav {
@@ -91,4 +97,8 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   }
   .mob-nav-btn.active { background: var(--accent-dim); color: var(--accent); }
+}
+
+@media (max-width: 600px) {
+  #chartSourceBadge { display: none; }
 }

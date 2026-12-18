@@ -69,6 +69,7 @@
     drawingsBySymbol: safeJsonParse('ma_drawings_v1', {}),
     selectedSymbolId: localStorage.getItem('ma_selected_sym') || 'xyz:NVDA',
     selectedCandles: [],
+    selectedCandlesSymbolId: '',
     tradeSide: 'long',
     orderType: 'market',
     tradeInterval: '15m',
@@ -169,7 +170,12 @@
     state.activeTab = tab;
     closeAllPopovers();
     $('mainSidebar')?.classList.remove('mobile-open');
-    document.querySelectorAll('#mainNav .seg-btn, #mobileNav .mob-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('#mainNav .seg-btn').forEach((b) => {
+      const active = b.dataset.tab === tab;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('#mobileNav .mob-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.stage').forEach((s) => s.classList.toggle('hidden', s.id !== `stage-${tab}`));
 
     if (tab === 'trade') {
@@ -181,8 +187,16 @@
     } else if (tab === 'grid') {
       initMultiGrid();
     } else if (tab === 'insights') {
+      if (state.selectedCandlesSymbolId !== state.selectedSymbolId) {
+        loadSelectedCandles(true).then(() => {
+          if (state.activeTab === 'insights') renderInsightsView();
+        });
+      }
       renderInsightsView();
     } else if (tab === 'portfolio') {
+      if (state.portfolio) {
+        requestAnimationFrame(() => drawEquityCurve(state.portfolio.snapshots, state.portfolio.game.startingCash, state.portfolio.account.equity));
+      }
       refreshPortfolio();
     } else if (tab === 'tools') {
       state.toolsPanel?.syncFromContext(true);
@@ -240,6 +254,15 @@
     }
   }
 
+  function clearPrivateViews() {
+    if ($('podiumGrid')) $('podiumGrid').innerHTML = '';
+    if ($('leaderboardTableBody')) $('leaderboardTableBody').innerHTML = '';
+    if ($('gameRulesGrid')) $('gameRulesGrid').innerHTML = '';
+    if ($('hostKpiStrip')) $('hostKpiStrip').innerHTML = '';
+    if ($('hostRosterBody')) $('hostRosterBody').innerHTML = '';
+    if ($('hostTradesBody')) $('hostTradesBody').innerHTML = '';
+  }
+
   async function switchActiveGame(gameId, { refreshData = true } = {}) {
     state.activeGameId = gameId || '';
     if (state.activeGameId) localStorage.setItem('ma_active_game', state.activeGameId);
@@ -250,6 +273,7 @@
     _lastPosSig = '';
     _lastOpenOrdersSig = '';
     _lastTradesSig = '';
+    clearPrivateViews();
     renderGameSelector();
     renderGamesList();
     updateHostNavVisibility();
@@ -258,10 +282,7 @@
     updateTicketRulesAndMax();
     updateTicketPreview();
     renderSidebarMarkets();
-    if (state.activeTab === 'tools') {
-      state.toolsPanel?.syncFromContext(true);
-      state.toolsPanel?.recalculate();
-    } else if (state.activeTab === 'insights') {
+    if (state.activeTab === 'insights') {
       renderInsightsView();
     }
     if (refreshData && state.user) {
@@ -270,6 +291,10 @@
       if (state.activeTab === 'host' && g?.isHost) refreshHostConsole();
     } else {
       updateTitlebarBanner();
+    }
+    if (state.activeTab === 'tools') {
+      state.toolsPanel?.syncFromContext(true);
+      state.toolsPanel?.recalculate();
     }
   }
 
@@ -280,6 +305,7 @@
       $('tbReturn').textContent = '—';
       $('tbBuyingPower').textContent = '—';
       $('tbRank').textContent = '#—';
+      $('titlebarPortfolioBanner').title = 'Open Portfolio Bento Dashboard (⌘4)';
       return;
     }
     $('tbEquity').textContent = fmtMoney(acct.equity);
@@ -416,6 +442,8 @@
     state.selectedSymbolId = symId;
     localStorage.setItem('ma_selected_sym', symId);
     if (changed) {
+      state.selectedCandles = [];
+      state.selectedCandlesSymbolId = '';
       const nextM = getSelectedMarket();
       if ($('inputSL')) $('inputSL').value = '';
       if ($('inputTP')) $('inputTP').value = '';
@@ -424,6 +452,7 @@
       }
       if (state.compareIds.includes(symId)) {
         state.compareIds = state.compareIds.filter((id) => id !== symId);
+        if (state.compareIds.length === 0) refreshCompareSeries();
       }
       if (state.chart) {
         const savedDrawings = Array.isArray(state.drawingsBySymbol[symId]) ? state.drawingsBySymbol[symId] : [];
@@ -513,6 +542,7 @@
       const res = await api.getCandles(m.id, state.tradeInterval, bars);
       if (seq !== _candleReqSeq) return;
       state.selectedCandles = res.candles || [];
+      state.selectedCandlesSymbolId = m.id;
       if (state.chart && state.selectedCandles.length > 0) {
         state.chart.setIntervalName(state.tradeInterval);
         state.chart.setChartType(state.tradeChartType);
@@ -569,6 +599,7 @@
     }
 
     const seq = ++_cmpReqSeq;
+    renderComparePopover();
     const bars = RANGE_TO_INTERVAL[state.tradeRange]?.bars || 240;
     const results = await Promise.all(
       state.compareIds.map(async (id, i) => {
@@ -966,8 +997,10 @@
       updateTicketPreview();
     } catch (_) {
       if (seq !== _portfolioReqSeq) return;
-      $('portfolioNoGame').classList.remove('hidden');
-      $('portfolioContent').classList.add('hidden');
+      if (!state.portfolio) {
+        $('portfolioNoGame').classList.remove('hidden');
+        $('portfolioContent').classList.add('hidden');
+      }
     }
   }
 
@@ -1038,7 +1071,7 @@
       _lastPosSig = posSig;
       posBody.innerHTML =
         account.positions.length === 0
-          ? '<tr><td colspan="10" class="empty-cell">No open positions yet. Switch to <strong>Trade</strong> to open a 24/7 paper perpetual.</td></tr>'
+          ? '<tr><td colspan="10" class="empty-cell">No open positions yet. Switch to <strong>Trade</strong> to open a 24/7 simulated position.</td></tr>'
           : account.positions
               .map((p) => {
                 const cls = p.netUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val';
@@ -1164,6 +1197,7 @@
     const canvas = $('equityCurveCanvas');
     if (!canvas) return;
     const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(260, Math.round(rect.width));
     const h = Math.max(190, Math.round(rect.height));
@@ -1218,12 +1252,14 @@
     ctx.beginPath(); ctx.moveTo(pad.l, baseY); ctx.lineTo(w - pad.r, baseY); ctx.stroke(); ctx.restore();
 
     const isUp = currentEquity >= startCash;
-    const lineColor = getComputedStyle(document.body).getPropertyValue(isUp ? '--bull' : '--bear').trim() || '#00d395';
+    const bodyStyle = getComputedStyle(document.body);
+    const lineColor = bodyStyle.getPropertyValue(isUp ? '--bull' : '--bear').trim() || '#00d395';
+    const fillRgb = bodyStyle.getPropertyValue(isUp ? '--bull-rgb' : '--bear-rgb').trim() || (isUp ? '0, 211, 149' : '255, 77, 109');
     ctx.beginPath();
     pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(isPct ? p.pct : p.usd)) : ctx.lineTo(xOf(i), yOf(isPct ? p.pct : p.usd))));
     ctx.lineTo(xOf(pts.length - 1), pad.t + ph); ctx.lineTo(xOf(0), pad.t + ph); ctx.closePath();
     const g = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
-    g.addColorStop(0, isUp ? 'rgba(0,211,149,0.22)' : 'rgba(255,77,109,0.22)');
+    g.addColorStop(0, `rgba(${fillRgb}, 0.22)`);
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fill();
 
@@ -1290,6 +1326,17 @@
     updateHostNavVisibility();
   }
 
+  function updateGameCountdownPill() {
+    const pill = $('gameCountdownPill');
+    const cur = getActiveGame();
+    if (!cur) {
+      pill.classList.add('hidden');
+      return;
+    }
+    pill.textContent = cur.status === 'active' ? fmtCountdown(cur.endAt) : cur.status.toUpperCase();
+    pill.classList.remove('hidden');
+  }
+
   function renderGameSelector() {
     const sel = $('activeGameSelect');
     const pill = $('gameCountdownPill');
@@ -1301,11 +1348,7 @@
     sel.innerHTML = state.games
       .map((g) => `<option value="${esc(g.id)}" ${g.id === state.activeGameId ? 'selected' : ''}>${esc(g.name)} (${esc(g.joinCode)})</option>`)
       .join('');
-    const cur = getActiveGame();
-    if (cur) {
-      pill.textContent = cur.status === 'active' ? fmtCountdown(cur.endAt) : cur.status.toUpperCase();
-      pill.classList.remove('hidden');
-    }
+    updateGameCountdownPill();
   }
 
   function renderGamesList() {
@@ -1335,11 +1378,15 @@
       .join('');
   }
 
+  let _lbReqSeq = 0;
   async function refreshLeaderboard() {
     const game = getActiveGame();
     if (!game || !state.user) return;
+    const seq = ++_lbReqSeq;
     try {
-      state.leaderboardData = await api.getLeaderboard(game.id, state.leaderboardSort);
+      const data = await api.getLeaderboard(game.id, state.leaderboardSort);
+      if (seq !== _lbReqSeq) return;
+      state.leaderboardData = data;
       renderLeaderboard();
       updateTitlebarBanner();
       if (state.portfolio && state.activeTab === 'portfolio') renderPortfolio();
@@ -1409,14 +1456,18 @@
   }
 
   // ==================== HOST COMMAND CENTER ====================
+  let _hostReqSeq = 0;
   async function refreshHostConsole() {
     const game = getActiveGame();
     if (!game || !game.isHost) return;
+    const seq = ++_hostReqSeq;
     try {
-      state.hostData = await api.getHostOverview(game.id);
+      const data = await api.getHostOverview(game.id);
+      if (seq !== _hostReqSeq) return;
+      state.hostData = data;
       renderHostConsole();
     } catch (err) {
-      showToast(err.message, true);
+      if (seq === _hostReqSeq) showToast(err.message, true);
     }
   }
 
@@ -1678,7 +1729,10 @@
     $('btnClearCompares').addEventListener('click', () => { state.compareIds = []; refreshCompareSeries(); });
     $('comparePopover').addEventListener('click', (e) => {
       const add = e.target.closest('[data-add-cmp]');
-      if (add && state.compareIds.length < 9) { state.compareIds.push(add.dataset.addCmp); refreshCompareSeries(); }
+      if (add && state.compareIds.length < 9 && !state.compareIds.includes(add.dataset.addCmp)) {
+        state.compareIds.push(add.dataset.addCmp);
+        refreshCompareSeries();
+      }
       const rm = e.target.closest('[data-rm-cmp]');
       if (rm) { state.compareIds = state.compareIds.filter((x) => x !== rm.dataset.rmCmp); refreshCompareSeries(); }
     });
@@ -1742,19 +1796,19 @@
             ? Number($('inputTriggerPrice').value)
             : m.markPx || m.price;
         if (!Number.isFinite(refPx) || refPx <= 0) return;
-        const maxByCash = (acct.cashBalance / (1 + lev * feeRate)) * 0.999;
+        const maxByCash = Math.max(0, acct.cashBalance / (1 + lev * feeRate));
         const existingPos = acct.positions?.find((p) => (p.symbolId === m.id || p.ticker === m.ticker) && p.side === state.tradeSide);
         const usedOnSameSide = existingPos ? Number(existingPos.allocatedMargin || 0) : 0;
         const maxByCap = Math.max(0, acct.equity * (game.maxPositionPct / 100) - usedOnSameSide);
-        const maxCol = Math.max(0, Math.min(maxByCash, maxByCap));
+        const maxCol = Math.max(0, Math.min(maxByCash, maxByCap) * 0.999);
         const targetCol = Math.max(0, maxCol * (b.dataset.pct === 'max' ? 1 : Number(b.dataset.pct) / 100));
         const unit = $('sizeUnitSelect').value;
         $('inputOrderSize').value =
           unit === 'margin'
-            ? targetCol.toFixed(2)
+            ? (Math.floor(targetCol * 100) / 100).toFixed(2)
             : unit === 'notional'
-              ? (targetCol * lev).toFixed(2)
-              : ((targetCol * lev) / refPx).toFixed(4);
+              ? (Math.floor(targetCol * lev * 100) / 100).toFixed(2)
+              : (Math.floor(((targetCol * lev) / refPx) * 10000) / 10000).toFixed(4);
         updateTicketPreview();
       })
     );
@@ -1770,7 +1824,16 @@
     });
 
     // Modals, Legal, Auth, Settings, Create Game, Join, Host Controls
-    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
+    const openSettingsModal = () => {
+      $('settingsServerUrl').value = api.baseUrl;
+      openModal('modalSettings');
+    };
+    document.querySelectorAll('[data-close]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.close === 'modalLegal' && !localStorage.getItem('ma_legal_ack_v1')) return;
+        closeModal(b.dataset.close);
+      })
+    );
     document.querySelectorAll('.modal-backdrop').forEach((bd) => {
       bd.addEventListener('click', (e) => {
         if (e.target !== bd) return;
@@ -1780,8 +1843,14 @@
     });
     $('btnLegal').addEventListener('click', () => openModal('modalLegal'));
     $('btnAcceptLegal').addEventListener('click', () => { localStorage.setItem('ma_legal_ack_v1', '1'); closeModal('modalLegal'); });
-    $('btnAuthAction').addEventListener('click', () => (state.user ? openModal('modalSettings') : openModal('modalAuth')));
-    $('btnSettings').addEventListener('click', () => { $('settingsServerUrl').value = api.baseUrl; openModal('modalSettings'); });
+    $('btnAuthAction').addEventListener('click', () => (state.user ? openSettingsModal() : openModal('modalAuth')));
+    $('btnSettings').addEventListener('click', openSettingsModal);
+    $('brandHome').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('trade'); } });
+    window.addEventListener('resize', () => {
+      if (state.portfolio && state.activeTab === 'portfolio') {
+        drawEquityCurve(state.portfolio.snapshots, state.portfolio.game.startingCash, state.portfolio.account.equity);
+      }
+    });
     $('btnSaveSettings').addEventListener('click', () => {
       try {
         api.setServerUrl($('settingsServerUrl').value);
@@ -1806,12 +1875,12 @@
       _lastPosSig = '';
       _lastOpenOrdersSig = '';
       _lastTradesSig = '';
+      clearPrivateViews();
       clearAuthForms();
       closeModal('modalSettings');
       updateAuthButton();
       await loadGames();
       refreshPortfolio();
-      api.connectStream();
       showToast('Signed out.');
     });
     $('btnDeleteAccount').addEventListener('click', async () => {
@@ -1847,7 +1916,6 @@
         state.user = res.user; clearAuthForms(); closeModal('modalAuth'); updateAuthButton();
         showToast(`Welcome back, ${state.user.displayName}!`);
         await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
-        api.connectStream();
       } catch (err) { $('loginError').textContent = err.message; }
     });
     $('registerForm').addEventListener('submit', async (e) => {
@@ -1857,7 +1925,6 @@
         state.user = res.user; clearAuthForms(); closeModal('modalAuth'); updateAuthButton();
         showToast(`Welcome, ${state.user.displayName}!`);
         await loadGames(); await refreshPortfolio();
-        api.connectStream();
       } catch (err) { $('regError').textContent = err.message; }
     });
 
@@ -1957,9 +2024,11 @@
       if (jump) { setActiveTab('trade'); selectSymbol(jump.dataset.jumpSym); return; }
 
       const closeBtn = e.target.closest('[data-close-pos]');
-      if (closeBtn) {
+      if (closeBtn && !closeBtn.disabled) {
+        closeBtn.disabled = true;
         try { await api.closePosition(getActiveGame().id, closeBtn.dataset.closePos, Number(closeBtn.dataset.ratio || 1)); showToast('Position updated.'); await refreshPortfolio(); refreshLeaderboard(); }
         catch (err) { showToast(err.message, true); }
+        finally { closeBtn.disabled = false; }
         return;
       }
       const editRisk = e.target.closest('[data-edit-risk]');
@@ -1974,9 +2043,11 @@
         return;
       }
       const cancelBtn = e.target.closest('[data-cancel-order]');
-      if (cancelBtn) {
+      if (cancelBtn && !cancelBtn.disabled) {
+        cancelBtn.disabled = true;
         try { await api.cancelOrder(getActiveGame().id, cancelBtn.dataset.cancelOrder); showToast('Order canceled.'); refreshPortfolio(); }
         catch (err) { showToast(err.message, true); }
+        finally { cancelBtn.disabled = false; }
         return;
       }
       const qJoin = e.target.closest('[data-quick-join]');
@@ -2032,7 +2103,7 @@
         state.chart?.setActiveTool?.('cursor');
         return;
       }
-      if (inInput || state.activeTab !== 'trade') return;
+      if (inInput || state.activeTab !== 'trade' || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.modal-backdrop:not(.hidden)')) return;
       const keyMap = { t: 'trendline', r: 'ray', e: 'extline', h: 'hline', j: 'hray', v: 'vline', p: 'pchannel', c: 'channel', b: 'rect', o: 'ellipse', a: 'arrow', d: 'brush', n: 'note', g: 'pricelabel', f: 'fib', m: 'measure', l: 'position' };
       const k = e.key.toLowerCase();
       if (keyMap[k]) state.chart?.setActiveTool?.(keyMap[k]);
@@ -2111,9 +2182,11 @@
       state.portfolio = null;
       state.leaderboardData = null;
       state.hostData = null;
+      clearPrivateViews();
       updateAuthButton();
       updateHostNavVisibility();
       refreshPortfolio();
+      api.connectStream();
       showToast('Your session expired. Please sign in again.', true);
       openModal('modalAuth');
     };
@@ -2126,7 +2199,7 @@
       const demoBox = $('demoCredsBox');
       if (demoBox) {
         demoBox.classList.remove('hidden');
-        const devPasses = { teacher: 'arena2026', alex_chen: 'student123' };
+        const devPasses = { teacher: 'arena2026', alex_chen: 'demo1234' };
         demoBox.querySelectorAll('[data-demo-user]').forEach((b) => {
           b.addEventListener('click', () => {
             const u = b.dataset.demoUser;
@@ -2230,7 +2303,7 @@
       if (state.activeTab === 'games') refreshLeaderboard();
       if (state.activeTab === 'host') refreshHostConsole();
       if (state.activeTab === 'trade' && state.showBook) loadOrderBook();
-      renderGameSelector();
+      updateGameCountdownPill();
     }, 10000);
   }
 

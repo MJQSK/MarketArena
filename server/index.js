@@ -20,7 +20,7 @@ const engine = require('./engine');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const MAX_SSE_TOTAL = 500;
-const MAX_SSE_PER_IP = 10;
+const MAX_SSE_PER_IP = Math.max(10, Number(process.env.MARKETARENA_MAX_SSE_PER_IP || 80));
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -39,7 +39,7 @@ const CSP_HEADER = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https:",
   "font-src 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
@@ -68,8 +68,8 @@ function resolveCorsOrigin(req) {
   if (origin === 'https://mjqsk.github.io') return origin;
   const host = req.headers.host;
   if (host && (origin === `https://${host}` || origin === `http://${host}`)) return origin;
-  const arenaDomain = (process.env.ARENA_DOMAIN || '').trim();
-  if (arenaDomain && origin === `https://${arenaDomain}`) return origin;
+  const arenaDomain = (process.env.ARENA_DOMAIN || '').trim().toLowerCase();
+  if (arenaDomain && origin.toLowerCase() === `https://${arenaDomain}`) return origin;
   const extra = String(process.env.MARKETARENA_ALLOWED_ORIGINS || '')
     .split(',')
     .map((s) => s.trim())
@@ -94,11 +94,15 @@ function seedInitialDataIfEmpty(db, marketRelay, { seedDemoStudents = true } = {
   const userCount = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   if (userCount > 0) {
     if (process.env.MARKETARENA_HOST_PASSWORD && process.env.MARKETARENA_SYNC_HOST_PASSWORD === 'true') {
+      const syncPw = String(process.env.MARKETARENA_HOST_PASSWORD);
+      if (syncPw.length < 8 || syncPw.length > 128) {
+        throw new Error('MARKETARENA_HOST_PASSWORD must be 8–128 characters when MARKETARENA_SYNC_HOST_PASSWORD=true.');
+      }
       const { hashPassword } = require('./auth');
       const teacher = db.prepare("SELECT id FROM users WHERE username = 'teacher'").get();
       if (teacher) {
         db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
-          hashPassword(process.env.MARKETARENA_HOST_PASSWORD),
+          hashPassword(syncPw),
           teacher.id
         );
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(teacher.id);
@@ -110,17 +114,20 @@ function seedInitialDataIfEmpty(db, marketRelay, { seedDemoStudents = true } = {
 
   const isProd = process.env.NODE_ENV === 'production';
   const hostPassword = process.env.MARKETARENA_HOST_PASSWORD || (isProd ? '' : 'arena2026');
-  if (isProd && hostPassword.length < 8) {
-    throw new Error('MARKETARENA_HOST_PASSWORD (at least 8 characters) is required in production.');
+  if (isProd && (hostPassword.length < 8 || hostPassword.length > 128)) {
+    throw new Error('MARKETARENA_HOST_PASSWORD (8–128 characters) is required in production.');
   }
 
-  const host = registerUser(db, {
-    username: 'teacher',
-    displayName: 'Club Advisor',
-    role: 'host',
-    password: hostPassword,
-    allowHostRole: true,
-  }).user;
+  const host = registerUser(
+    db,
+    {
+      username: 'teacher',
+      displayName: 'Club Advisor',
+      role: 'host',
+      password: hostPassword,
+    },
+    { allowHostRole: true }
+  ).user;
 
   if (!seedDemoStudents) return;
 
@@ -246,7 +253,7 @@ function extractToken(req) {
 
 function extractClientIp(req) {
   const remote = String(req.socket?.remoteAddress || 'local');
-  const isLocalProxy = remote === '127.0.0.1' || remote === '::1' || remote.startsWith('::ffff:172.') || remote.startsWith('172.') || remote.startsWith('::ffff:127.');
+  const isLocalProxy = /^(::1|(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.))/.test(remote);
   if (isLocalProxy && req.headers['x-forwarded-for']) {
     const parts = String(req.headers['x-forwarded-for']).split(',').map((s) => s.trim()).filter(Boolean);
     if (parts.length > 0) return parts[parts.length - 1];
@@ -293,6 +300,7 @@ function createAppServer(options = {}) {
   const checkGameCreateRate = createRateLimiter(15, 60 * 60_000);
   const checkOrderRate = createRateLimiter(120, 60_000);
   const checkFeedRate = createRateLimiter(240, 60_000);
+  const checkTicketRate = createRateLimiter(60, 60_000);
 
   // Short-lived single-use SSE tickets (avoids placing 30-day session tokens in URLs)
   const streamTickets = new Map(); // ticket -> { userId, expiresAt }
@@ -305,10 +313,21 @@ function createAppServer(options = {}) {
       for (const [k, v] of streamTickets.entries()) {
         if (v.expiresAt <= now) streamTickets.delete(k);
       }
+      while (streamTickets.size >= 2000) {
+        const oldest = streamTickets.keys().next().value;
+        streamTickets.delete(oldest);
+      }
     }
     const ticket = crypto.randomBytes(18).toString('base64url');
     streamTickets.set(ticket, { userId, expiresAt: now + 30_000 });
     return ticket;
+  }
+
+  function disconnectUserSse(userId) {
+    if (!userId) return;
+    for (const c of Array.from(sseClients)) {
+      if (c.userId === userId) c.cleanup();
+    }
   }
 
   function consumeStreamTicket(ticket) {
@@ -429,8 +448,12 @@ function createAppServer(options = {}) {
         if (sseClients.size >= MAX_SSE_TOTAL || ipCount >= MAX_SSE_PER_IP) {
           return sendJson(req, res, 429, { error: 'Too many active live streams.' });
         }
+        const hasTicketParam = urlObj.searchParams.has('ticket');
         const ticket = urlObj.searchParams.get('ticket');
-        const sseUserId = ticket ? consumeStreamTicket(ticket) : null;
+        const sseUserId = hasTicketParam ? consumeStreamTicket(ticket) : null;
+        if (hasTicketParam && !sseUserId) {
+          return sendJson(req, res, 401, { error: 'Stream ticket expired or invalid.' });
+        }
         if (typeof res.setTimeout === 'function') res.setTimeout(0);
         res.writeHead(200, {
           ...SECURITY_HEADERS,
@@ -492,13 +515,25 @@ function createAppServer(options = {}) {
             }
             const body = await readJsonBody(req);
             if (pathname === '/api/auth/register') {
-              return sendJson(req, res, 201, registerUser(db, body));
+              return sendJson(
+                req,
+                res,
+                201,
+                registerUser(db, {
+                  username: body.username,
+                  displayName: body.displayName,
+                  password: body.password,
+                  role: body.role,
+                  hostInviteCode: body.hostInviteCode,
+                })
+              );
             }
-            return sendJson(req, res, 200, loginUser(db, body));
+            return sendJson(req, res, 200, loginUser(db, { username: body.username, password: body.password }));
           }
 
           if (req.method === 'POST' && pathname === '/api/auth/logout') {
             deleteSession(db, token);
+            if (currentUser) disconnectUserSse(currentUser.id);
             return sendJson(req, res, 200, { ok: true });
           }
 
@@ -510,11 +545,15 @@ function createAppServer(options = {}) {
           if (req.method === 'DELETE' && pathname === '/api/auth/me') {
             if (!currentUser) return sendJson(req, res, 401, { error: 'Not signed in.' });
             deleteUserAccount(db, currentUser.id);
+            disconnectUserSse(currentUser.id);
             return sendJson(req, res, 200, { ok: true });
           }
 
           if (req.method === 'POST' && pathname === '/api/stream-ticket') {
             if (!currentUser) return sendJson(req, res, 401, { error: 'Not signed in.' });
+            if (!checkTicketRate(`${clientIp}:${currentUser.id}`)) {
+              return sendJson(req, res, 429, { error: 'Too many stream reconnect requests.' });
+            }
             return sendJson(req, res, 200, { ticket: issueStreamTicket(currentUser.id) });
           }
 
@@ -607,7 +646,12 @@ function createAppServer(options = {}) {
               return sendJson(req, res, 429, { error: 'Too many join attempts. Please wait a few minutes.' });
             }
             const body = await readJsonBody(req);
-            const result = engine.joinGame(db, currentUser.id, body, marketRelay);
+            const result = engine.joinGame(
+              db,
+              currentUser.id,
+              { gameId: body.gameId, joinCode: body.joinCode, teamName: body.teamName },
+              marketRelay
+            );
             return sendJson(req, res, 200, result);
           }
 
@@ -861,7 +905,7 @@ function createAppServer(options = {}) {
     } catch (err) {
       console.error('[HTTP handler]', err);
       if (!res.headersSent) {
-        res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(500, { ...SECURITY_HEADERS, ...corsHeadersFor(req), 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'Internal server error.' }));
       } else {
         res.destroy();
@@ -874,15 +918,23 @@ function createAppServer(options = {}) {
   server.requestTimeout = 30_000;
   server.keepAliveTimeout = 65_000;
 
-  let shutdownDone = false;
-  function shutdown() {
-    if (shutdownDone) return;
-    shutdownDone = true;
+  let drainDone = false;
+  function beginDrain() {
+    if (drainDone) return;
+    drainDone = true;
     clearInterval(riskTimer);
     clearInterval(snapTimer);
     clearInterval(fundingTimer);
     for (const c of Array.from(sseClients)) c.cleanup();
     marketRelay.stop();
+    if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+  }
+
+  let shutdownDone = false;
+  function shutdown() {
+    beginDrain();
+    if (shutdownDone) return;
+    shutdownDone = true;
     try {
       db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
       db.close();
@@ -896,7 +948,7 @@ function createAppServer(options = {}) {
     seedInitialDataIfEmpty(db, marketRelay, { seedDemoStudents });
   }
 
-  return { server, db, marketRelay, init, shutdown };
+  return { server, db, marketRelay, init, beginDrain, shutdown };
 }
 
 if (require.main === module) {
@@ -905,13 +957,17 @@ if (require.main === module) {
   const app = createAppServer();
   const handleSignal = (sig) => {
     console.log(`MarketArena received ${sig}, shutting down cleanly...`);
-    const forceTimer = setTimeout(() => process.exit(1), 8000);
+    const forceTimer = setTimeout(() => {
+      app.shutdown();
+      process.exit(1);
+    }, 8000);
     if (forceTimer.unref) forceTimer.unref();
+    // Drain SSE/timers immediately so in-flight HTTP requests finish cleanly before DB closes
+    app.beginDrain();
     app.server.close(() => {
       app.shutdown();
       process.exit(0);
     });
-    app.shutdown();
   };
   process.on('SIGTERM', () => handleSignal('SIGTERM'));
   process.on('SIGINT', () => handleSignal('SIGINT'));

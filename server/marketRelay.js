@@ -455,10 +455,12 @@ class MarketRelay {
       );
 
       const nextMap = new Map();
+      const succeededDexs = new Set();
       for (const r of results) {
         if (r.status !== 'fulfilled') continue;
         const { dex, resp } = r.value;
         if (!Array.isArray(resp) || resp.length < 2) continue;
+        succeededDexs.add(dex.name);
         const universe = resp[0]?.universe || [];
         const ctxs = resp[1] || [];
         for (let i = 0; i < universe.length; i++) {
@@ -525,6 +527,14 @@ class MarketRelay {
       }
 
       if (nextMap.size > 0) {
+        // Preserve cached live markets for any DEX whose refresh transiently timed out
+        if (this.mode === 'live' && this.marketsById.size > 0) {
+          for (const [id, prev] of this.marketsById.entries()) {
+            if (prev.dex && !succeededDexs.has(prev.dex) && !nextMap.has(id)) {
+              nextMap.set(id, prev);
+            }
+          }
+        }
         this.marketsById = nextMap;
         this._rebuildPrimaryIndex();
         this.mode = 'live';
@@ -579,7 +589,18 @@ class MarketRelay {
         this._wsPingTimer = setInterval(() => {
           if (this.ws !== ws || !this.wsConnected) return;
           if (Date.now() - this.lastWsMsg > 75_000) {
+            clearInterval(this._wsPingTimer);
+            this._wsPingTimer = null;
+            this.wsConnected = false;
+            this.ws = null;
             try { ws.close(); } catch (_) {}
+            if (!this._stopped && !this._wsReconnectTimer) {
+              this._wsReconnectTimer = setTimeout(() => {
+                this._wsReconnectTimer = null;
+                this._connectWs();
+              }, 5000);
+              if (this._wsReconnectTimer.unref) this._wsReconnectTimer.unref();
+            }
             return;
           }
           try { ws.send(JSON.stringify({ method: 'ping' })); } catch (_) {}
@@ -737,6 +758,8 @@ class MarketRelay {
           return candles;
         }
       } catch (_) {}
+      // If live fetch transiently failed, prefer stale real candles over synthetic random bars
+      if (cached?.candles?.length) return cached.candles;
     }
 
     // Synthetic candle series anchored to current price when offline
@@ -785,6 +808,8 @@ class MarketRelay {
           return book;
         }
       } catch (_) {}
+      // If live fetch transiently failed, prefer stale real candles over synthetic random bars
+      if (cached?.candles?.length) return cached.candles;
     }
     const px = m.price;
     const spread = px * 0.0004;

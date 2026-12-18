@@ -207,8 +207,16 @@ function createDatabase(dbPath = DEFAULT_DB_PATH) {
   `);
 
   // Safe forward-compatible migrations for existing databases
-  try { db.exec('ALTER TABLE games ADD COLUMN benchmark_end_px REAL;'); } catch (_) {}
-  try { db.exec('ALTER TABLE positions ADD COLUMN entry_fee REAL NOT NULL DEFAULT 0;'); } catch (_) {}
+  for (const ddl of [
+    'ALTER TABLE games ADD COLUMN benchmark_end_px REAL;',
+    'ALTER TABLE positions ADD COLUMN entry_fee REAL NOT NULL DEFAULT 0;',
+  ]) {
+    try {
+      db.exec(ddl);
+    } catch (err) {
+      if (!/duplicate column name/i.test(String(err?.message || ''))) throw err;
+    }
+  }
 
   return db;
 }

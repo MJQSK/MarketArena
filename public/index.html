@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>MarketArena — 24/7 School &amp; Club Trading Terminal &amp; Competition Platform</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%230b1220'/%3E%3Cpath d='M5 19l5.5-6 4.5 3.5L23 8' stroke='%2300d395' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='23' cy='8' r='2.4' fill='%2350e3c2'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#0b1019" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="mobile.css" />
 </head>
@@ -15,10 +18,38 @@
       <div class="titlebar-left">
         <button id="btnMobileMarkets" class="icon-pill mobile-markets-btn" title="Toggle Markets Drawer">☰</button>
         <div class="brand" id="brandHome" title="MarketArena — 24/7 Educational Trading Terminal">
-          <svg class="brand-logo" viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="7" fill="#101a2e" stroke="rgba(80,227,194,0.4)" />
-            <path d="M5.5 19.5l5.2-5.8 4.4 3.4L22.5 8.5" stroke="#00d395" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="22.5" cy="8.5" r="2.2" fill="#50e3c2" />
+          <svg class="brand-logo" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="maHdrBg" x1="10" y1="120" x2="118" y2="8" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#070518" />
+                <stop offset="56%" stop-color="#130d45" />
+                <stop offset="100%" stop-color="#221775" />
+              </linearGradient>
+              <radialGradient id="maHdrGlow" cx="76%" cy="24%" r="60%">
+                <stop offset="0%" stop-color="#6366f1" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#070518" stop-opacity="0" />
+              </radialGradient>
+              <clipPath id="maHdrClip"><rect x="4" y="4" width="120" height="120" rx="28" /></clipPath>
+              <mask id="maHdrCut">
+                <rect width="128" height="128" fill="#ffffff" />
+                <polyline points="20,98 48,82 68,54 96,30" stroke="#000000" stroke-width="20" stroke-linejoin="miter" fill="none" />
+              </mask>
+            </defs>
+            <g clip-path="url(#maHdrClip)">
+              <rect x="4" y="4" width="120" height="120" fill="url(#maHdrBg)" />
+              <rect x="4" y="4" width="120" height="120" fill="url(#maHdrGlow)" />
+              <line x1="4" y1="28" x2="124" y2="28" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1" />
+              <line x1="4" y1="52" x2="124" y2="52" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1" />
+              <line x1="4" y1="76" x2="124" y2="76" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1" />
+              <line x1="4" y1="100" x2="124" y2="100" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1" />
+              <g mask="url(#maHdrCut)">
+                <polyline points="20,76 45,50 68,70 95,51.7" stroke="#fb7185" stroke-width="11" stroke-linejoin="miter" fill="none" />
+                <g transform="translate(107,43.6) rotate(-34.16)"><polygon points="0,0 -23,-14 -16,0 -23,14" fill="#fda4af" /></g>
+              </g>
+              <polyline points="20,98 48,82 68,54 95,31" stroke="#34e8b4" stroke-width="11.5" stroke-linejoin="miter" fill="none" />
+              <g transform="translate(107,20.8) rotate(-40.43)"><polygon points="0,0 -24,-14.5 -16.5,0 -24,14.5" fill="#6ee7c8" /></g>
+            </g>
+            <rect x="4" y="4" width="120" height="120" rx="28" stroke="#a5b4fc" stroke-opacity="0.48" stroke-width="3" />
           </svg>
           <span class="brand-name">MarketArena</span>
           <span class="brand-tag">24/7 SIM</span>

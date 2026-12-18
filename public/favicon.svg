@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="maBg" x1="10" y1="120" x2="118" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070518"/>
+      <stop offset="56%" stop-color="#130d45"/>
+      <stop offset="100%" stop-color="#221775"/>
+    </linearGradient>
+    <radialGradient id="maGlow" cx="76%" cy="24%" r="60%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#070518" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="maBull" x1="20" y1="98" x2="104" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="55%" stop-color="#34e8b4"/>
+      <stop offset="100%" stop-color="#a7f3d0"/>
+    </linearGradient>
+    <linearGradient id="maRival" x1="20" y1="76" x2="106" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e11d48"/>
+      <stop offset="55%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#fecdd3"/>
+    </linearGradient>
+    <clipPath id="maClip">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <mask id="maCut">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <polyline points="20,98 48,82 68,54 96,30" stroke="#000000" stroke-width="19" stroke-linejoin="miter" fill="none"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#maClip)">
+    <rect x="4" y="4" width="120" height="120" fill="url(#maBg)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#maGlow)"/>
+    <line x1="4" y1="28" x2="124" y2="28" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1"/>
+    <line x1="4" y1="52" x2="124" y2="52" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1"/>
+    <line x1="4" y1="76" x2="124" y2="76" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1"/>
+    <line x1="4" y1="100" x2="124" y2="100" stroke="#c7d2fe" stroke-opacity="0.09" stroke-width="1"/>
+    <g mask="url(#maCut)">
+      <polyline points="20,76 45,50 68,70 95,51.7" stroke="url(#maRival)" stroke-width="9.5" stroke-linejoin="miter" stroke-linecap="butt" fill="none"/>
+      <g transform="translate(107,43.6) rotate(-34.16)">
+        <polygon points="0,0 -22,-13 -15.5,0 -22,13" fill="#fda4af"/>
+      </g>
+    </g>
+    <polyline points="20,98 48,82 68,54 95,31" stroke="url(#maBull)" stroke-width="10" stroke-linejoin="miter" stroke-linecap="butt" fill="none"/>
+    <g transform="translate(107,20.8) rotate(-40.43)">
+      <polygon points="0,0 -23,-13.5 -16,0 -23,13.5" fill="#6ee7c8"/>
+    </g>
+  </g>
+  <rect x="4" y="4" width="120" height="120" rx="28" stroke="#a5b4fc" stroke-opacity="0.45" stroke-width="2"/>
+</svg>

@@ -1,5 +1,8 @@
 /* MarketArena v2.0 — Live-Priced Trading Calculator Suite (5 Pro Calculators + Send to Order Ticket) */
 (function (global) {
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
   function fmtMoney(v, sign = false) {
     if (!Number.isFinite(v)) return '—';
     const s = v < 0 ? '-' : sign && v > 0 ? '+' : '';
@@ -75,6 +78,14 @@
       this.recalculate();
     }
 
+    _maxAllowedLev() {
+      const m = this.getSelectedMarket?.();
+      const game = this.getGame?.();
+      const gMax = game ? (game.marginEnabled ? game.maxLeverage : 1) : 5;
+      const mMax = m?.maxLeverage || 20;
+      return Math.max(1, Math.min(gMax, mMax));
+    }
+
     syncFromContext(forcePrice = false) {
       const m = this.getSelectedMarket?.();
       const acct = this.getAccount?.();
@@ -82,7 +93,8 @@
       const px = m ? m.price : 150;
       const eq = acct ? acct.equity : (game ? game.startingCash : 100000);
       const feeBps = game ? game.feeBps : 5;
-      const maxLev = game ? game.maxLeverage : 5;
+      const maxLev = this._maxAllowedLev();
+      const riskSide = document.getElementById('cRiskSide')?.value || 'long';
 
       const setIfEmpty = (id, val) => {
         const el = document.getElementById(id);
@@ -102,8 +114,8 @@
       setIfEmpty('cCashFee', String(feeBps));
       setIfEmpty('cRiskAcct', Math.round(eq));
       setIfEmpty('cRiskEntry', px.toFixed(2));
-      setIfEmpty('cRiskStop', (px * 0.95).toFixed(2));
-      setIfEmpty('cRiskTarget', (px * 1.12).toFixed(2));
+      setIfEmpty('cRiskStop', (riskSide === 'short' ? px * 1.05 : px * 0.95).toFixed(2));
+      setIfEmpty('cRiskTarget', (riskSide === 'short' ? px * 0.88 : px * 1.12).toFixed(2));
       setIfEmpty('cDcaBuyPx', px.toFixed(2));
       setIfEmpty('cDcaCurAvg', (px * 1.08).toFixed(2));
       setIfEmpty('cTgtEntry', px.toFixed(2));
@@ -117,7 +129,7 @@
       const mode = document.getElementById('cCashMode')?.value || 'cash_to_shares';
       const P = Number(document.getElementById('cCashPx')?.value);
       const amt = Number(document.getElementById('cCashAmt')?.value);
-      const L = Math.max(1, Number(document.getElementById('cCashLev')?.value) || 1);
+      const L = Math.min(this._maxAllowedLev(), Math.max(1, Number(document.getElementById('cCashLev')?.value) || 1));
       const f = Math.max(0, Number(document.getElementById('cCashFee')?.value) || 0) / 10000;
       if (!Number.isFinite(P) || P <= 0 || !Number.isFinite(amt) || amt <= 0) return { valid: false };
       if (mode === 'cash_to_shares') {
@@ -138,7 +150,7 @@
       const E = Number(document.getElementById('cRiskEntry')?.value);
       const S = Number(document.getElementById('cRiskStop')?.value);
       const T = Number(document.getElementById('cRiskTarget')?.value);
-      const L = Math.max(1, Number(document.getElementById('cRiskLev')?.value) || 1);
+      const L = Math.min(this._maxAllowedLev(), Math.max(1, Number(document.getElementById('cRiskLev')?.value) || 1));
       const isShort = side === 'short';
       const rps = isShort ? S - E : E - S;
       if (!Number.isFinite(E) || E <= 0 || !Number.isFinite(S) || rps <= 0 || !Number.isFinite(acct) || acct <= 0 || !Number.isFinite(riskPct) || riskPct <= 0) {
@@ -153,7 +165,7 @@
       const rew = Number.isFinite(T) && T > 0 ? (isShort ? E - T : T - E) : 0;
       const rr = rew > 0 ? rew / rps : null;
       const estProfit = rew > 0 ? optShares * rew : null;
-      return { valid: true, side, entryPrice: E, stopPrice: S, targetPrice: T > 0 ? T : null, leverage: L, riskDollars, optShares, notional, marginNeeded, estLiq, rr, estProfit, exceeds: marginNeeded > acct };
+      return { valid: true, side, entryPrice: E, stopPrice: S, targetPrice: rew > 0 ? T : null, leverage: L, riskDollars, optShares, notional, marginNeeded, estLiq, rr, estProfit, exceeds: marginNeeded > acct };
     }
 
     recalculate() {
@@ -162,7 +174,7 @@
       if (rOut) {
         const r = this._computeRisk();
         if (!r.valid) {
-          rOut.innerHTML = `<div class="inline-alert">${r.error || 'Enter valid entry, stop-loss, and account size.'}</div>`;
+          rOut.innerHTML = `<div class="inline-alert">${esc(r.error || 'Enter valid entry, stop-loss, and account size.')}</div>`;
         } else {
           rOut.innerHTML = `
             ${r.exceeds ? `<div class="inline-alert">Required collateral (${fmtMoney(r.marginNeeded)}) exceeds account equity. Reduce risk % or widen stop.</div>` : ''}
@@ -210,6 +222,8 @@
             <div class="calc-stat"><span>Whole Shares to Sell</span><strong>${Math.ceil(sellSh).toLocaleString()} sh</strong></div>
             <div class="calc-stat"><span>Exchange Ratio</span><strong>1 : ${(buyPx / sellPx).toFixed(4)}</strong></div>
           </div>`;
+        } else {
+          sOut.innerHTML = '<div class="muted-xs">Enter valid positive prices and target shares.</div>';
         }
       }
 
@@ -220,7 +234,7 @@
         const ca = Number(document.getElementById('cDcaCurAvg')?.value) || 0;
         const aq = Number(document.getElementById('cDcaAddQty')?.value) || 0;
         const ap = Number(document.getElementById('cDcaBuyPx')?.value) || 0;
-        if (cq + aq > 0 && ap > 0) {
+        if (cq >= 0 && ca >= 0 && aq > 0 && ap > 0 && (cq + aq) > 0) {
           const totalCost = cq * ca + aq * ap;
           const newAvg = totalCost / (cq + aq);
           const diffPct = ca > 0 ? ((newAvg - ca) / ca) * 100 : 0;
@@ -231,6 +245,8 @@
             <div class="calc-stat"><span>Total Shares Held</span><strong>${fmtSh(cq + aq)}</strong></div>
             <div class="calc-stat"><span>Move Needed to Breakeven</span><strong>${fmtPct(breakevenPct)}</strong></div>
           </div>`;
+        } else {
+          dOut.innerHTML = '<div class="muted-xs">Enter non-negative current holdings and positive new shares & price.</div>';
         }
       }
 
@@ -241,18 +257,20 @@
         const E = Number(document.getElementById('cTgtEntry')?.value);
         const T = Number(document.getElementById('cTgtTarget')?.value);
         const col = Number(document.getElementById('cTgtCol')?.value);
-        const L = Math.max(1, Number(document.getElementById('cTgtLev')?.value) || 1);
+        const L = Math.min(this._maxAllowedLev(), Math.max(1, Number(document.getElementById('cTgtLev')?.value) || 1));
         if (E > 0 && T > 0 && col > 0) {
           const dir = side === 'short' ? -1 : 1;
           const notional = col * L;
           const sh = notional / E;
+          const mmr = Math.min(0.05, 0.5 / L);
           const pnl = (T - E) * sh * dir;
           const roe = (pnl / col) * 100;
           const scenarios = [-10, -5, -2, 2, 5, 10, 20].map((pct) => {
             const p = E * (1 + pct / 100);
             const sp = (p - E) * sh * dir;
-            const sr = (sp / col) * 100;
-            return `<tr><td class="num">${fmtPct(pct)}</td><td class="num">${fmtPx(p)}</td><td class="num ${sp >= 0 ? 'pos-val' : 'neg-val'}">${fmtMoney(sp, true)}</td><td class="num ${sr >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(sr)}</td></tr>`;
+            const liq = (L > 1 || side === 'short') && (col + sp <= notional * mmr);
+            const sr = liq ? -100 : (sp / col) * 100;
+            return `<tr><td class="num">${fmtPct(pct)}</td><td class="num">${fmtPx(p)}</td><td class="num ${sp >= 0 ? 'pos-val' : 'neg-val'}">${liq ? 'LIQUIDATED' : fmtMoney(sp, true)}</td><td class="num ${sp >= 0 ? 'pos-val' : 'neg-val'}">${liq ? '-100.00%' : fmtPct(sr)}</td></tr>`;
           }).join('');
           tOut.innerHTML = `
             <div class="calc-out-grid" style="margin-bottom:10px;">
@@ -262,6 +280,8 @@
               <div class="calc-stat"><span>Notional Exposure</span><strong>${fmtMoney(notional)}</strong></div>
             </div>
             <table class="data-table"><thead><tr><th class="num">Price Move</th><th class="num">Price</th><th class="num">P/L ($)</th><th class="num">ROE (%)</th></tr></thead><tbody>${scenarios}</tbody></table>`;
+        } else {
+          tOut.innerHTML = '<div class="muted-xs">Enter valid entry price, target price, and collateral.</div>';
         }
       }
     }

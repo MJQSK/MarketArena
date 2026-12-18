@@ -16,10 +16,42 @@
     'ALL': { interval: '1w', bars: 240 },
   };
 
+  function safeJsonParse(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed !== null && typeof parsed === 'object' ? parsed : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function playAlertSound() {
+    try {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.26);
+      setTimeout(() => ctx.close?.().catch?.(() => {}), 350);
+    } catch (_) {}
+  }
+
   const state = {
     user: null,
     mode: 'detecting',
     marketMode: 'demo',
+    streamConnected: true,
     games: [],
     activeGameId: localStorage.getItem('ma_active_game') || '',
     portfolio: null,
@@ -28,8 +60,13 @@
     hostData: null,
     markets: [],
     marketsById: new Map(),
-    watchlist: new Set(JSON.parse(localStorage.getItem('ma_watchlist_v2') || '["xyz:NVDA","xyz:AAPL","xyz:BABA","xyz:SP500"]')),
-    alerts: JSON.parse(localStorage.getItem('ma_alerts_v2') || '{}'),
+    watchlist: new Set(
+      Array.isArray(safeJsonParse('ma_watchlist_v2', null))
+        ? safeJsonParse('ma_watchlist_v2', ['xyz:NVDA', 'xyz:AAPL', 'xyz:BABA', 'xyz:SP500'])
+        : ['xyz:NVDA', 'xyz:AAPL', 'xyz:BABA', 'xyz:SP500']
+    ),
+    alerts: safeJsonParse('ma_alerts_v2', {}),
+    drawingsBySymbol: safeJsonParse('ma_drawings_v1', {}),
     selectedSymbolId: localStorage.getItem('ma_selected_sym') || 'xyz:NVDA',
     selectedCandles: [],
     tradeSide: 'long',
@@ -173,7 +210,10 @@
   function updateFeedBadge() {
     const pill = $('feedPill');
     const txt = $('feedPillText');
-    if (state.marketMode === 'live') {
+    if (api.mode === 'server' && !state.streamConnected) {
+      pill.classList.add('demo');
+      txt.textContent = 'Reconnecting…';
+    } else if (state.marketMode === 'live') {
       pill.classList.remove('demo');
       txt.textContent = api.mode === 'sandbox' ? 'LIVE 24/7 · Sandbox' : 'LIVE 24/7';
       $('chartSourceBadge').textContent = '24/7 Live Educational Market Feed';
@@ -187,6 +227,50 @@
       api.mode === 'server'
         ? `Connected to Classroom Server (${api.baseUrl || window.location.origin})`
         : 'Static GitHub Pages Sandbox Mode (Local Browser)';
+  }
+
+  function updateHostNavVisibility() {
+    const g = getActiveGame();
+    const isHost = Boolean(g && g.isHost);
+    $('navHostTab')?.classList.toggle('hidden', !isHost);
+    $('mobHostBtn')?.classList.toggle('hidden', !isHost);
+    $('mobileNav')?.classList.toggle('has-host', isHost);
+    if (state.activeTab === 'host' && !isHost) {
+      setActiveTab('trade');
+    }
+  }
+
+  async function switchActiveGame(gameId, { refreshData = true } = {}) {
+    state.activeGameId = gameId || '';
+    if (state.activeGameId) localStorage.setItem('ma_active_game', state.activeGameId);
+    else localStorage.removeItem('ma_active_game');
+    state.portfolio = null;
+    state.leaderboardData = null;
+    state.hostData = null;
+    _lastPosSig = '';
+    _lastOpenOrdersSig = '';
+    _lastTradesSig = '';
+    renderGameSelector();
+    renderGamesList();
+    updateHostNavVisibility();
+    renderTradeAssetHeader();
+    renderTickerPositionStrip();
+    updateTicketRulesAndMax();
+    updateTicketPreview();
+    renderSidebarMarkets();
+    if (state.activeTab === 'tools') {
+      state.toolsPanel?.syncFromContext(true);
+      state.toolsPanel?.recalculate();
+    } else if (state.activeTab === 'insights') {
+      renderInsightsView();
+    }
+    if (refreshData && state.user) {
+      await Promise.all([refreshPortfolio(), refreshLeaderboard()]);
+      const g = getActiveGame();
+      if (state.activeTab === 'host' && g?.isHost) refreshHostConsole();
+    } else {
+      updateTitlebarBanner();
+    }
   }
 
   function updateTitlebarBanner() {
@@ -247,6 +331,7 @@
       .join(',')}`;
 
     if (structKey === _lastSidebarStructKey && listEl.children.length === list.length) {
+      const toFlash = [];
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         const rowEl = listEl.children[i];
@@ -262,9 +347,13 @@
         const flashDir = flashMap?.get(m.id);
         if (flashDir) {
           rowEl.classList.remove('flash-up', 'flash-down');
-          void rowEl.offsetWidth;
-          rowEl.classList.add(flashDir === 'up' ? 'flash-up' : 'flash-down');
+          toFlash.push([rowEl, flashDir === 'up' ? 'flash-up' : 'flash-down']);
         }
+      }
+      if (toFlash.length > 0) {
+        requestAnimationFrame(() => {
+          for (const [el, cls] of toFlash) el.classList.add(cls);
+        });
       }
       return;
     }
@@ -333,6 +422,14 @@
       if ($('inputTriggerPrice')) {
         $('inputTriggerPrice').value = state.orderType !== 'market' && nextM ? nextM.price.toFixed(2) : '';
       }
+      if (state.compareIds.includes(symId)) {
+        state.compareIds = state.compareIds.filter((id) => id !== symId);
+      }
+      if (state.chart) {
+        const savedDrawings = Array.isArray(state.drawingsBySymbol[symId]) ? state.drawingsBySymbol[symId] : [];
+        state.chart.setDrawings?.(savedDrawings);
+        updateDrawCountBadge(savedDrawings.length);
+      }
     }
     renderSidebarMarkets();
     renderTradeAssetHeader();
@@ -355,6 +452,14 @@
   }
 
   // ==================== MAIN PRO CHART + INDICATORS + DRAWINGS + COMPARE ====================
+  function updateDrawCountBadge(count) {
+    const badge = $('drawCountBadge');
+    if (badge) {
+      badge.textContent = String(count);
+      badge.classList.toggle('hidden', count === 0);
+    }
+  }
+
   function ensureMainChart() {
     if (state.chart || !global.HS?.InteractiveFinancialChart) return;
     state.chart = new global.HS.InteractiveFinancialChart($('tradeChartHost'), {
@@ -362,8 +467,9 @@
       onHover: (info) => {
         if (!info || !info.candle) return;
         const c = info.candle;
+        const tk = getSelectedMarket()?.ticker || '';
         const chg = c.o > 0 ? ((c.c - c.o) / c.o) * 100 : 0;
-        $('tradeOhlcHud').innerHTML = `O <strong>${fmtPx(c.o)}</strong>  H <strong>${fmtPx(c.h)}</strong>  L <strong>${fmtPx(c.l)}</strong>  C <strong>${fmtPx(c.c)}</strong>  <span class="${chg >= 0 ? 'pos-val' : 'neg-val'}">(${fmtPct(chg)})</span>`;
+        $('tradeOhlcHud').innerHTML = `O <strong>${fmtPx(c.o, tk)}</strong>  H <strong>${fmtPx(c.h, tk)}</strong>  L <strong>${fmtPx(c.l, tk)}</strong>  C <strong>${fmtPx(c.c, tk)}</strong>  <span class="${chg >= 0 ? 'pos-val' : 'neg-val'}">(${fmtPct(chg)})</span>`;
       },
       onAutoScaleChange: (isAuto) => $('btnAutoScale')?.classList.toggle('active', isAuto),
       onToolChange: (tool) => {
@@ -372,10 +478,14 @@
         });
       },
       onDrawingsChange: (list) => {
-        const badge = $('drawCountBadge');
-        if (badge) {
-          badge.textContent = String(list.length);
-          badge.classList.toggle('hidden', list.length === 0);
+        const arr = Array.isArray(list) ? list : [];
+        updateDrawCountBadge(arr.length);
+        if (state.selectedSymbolId) {
+          if (arr.length > 0) state.drawingsBySymbol[state.selectedSymbolId] = arr;
+          else delete state.drawingsBySymbol[state.selectedSymbolId];
+          try {
+            localStorage.setItem('ma_drawings_v1', JSON.stringify(state.drawingsBySymbol));
+          } catch (_) {}
         }
       },
       onSelectionChange: (drawing) => {
@@ -383,14 +493,25 @@
       },
     });
     state.chart.setIndicators(state.indicators);
+    const initDrawings = Array.isArray(state.drawingsBySymbol[state.selectedSymbolId])
+      ? state.drawingsBySymbol[state.selectedSymbolId]
+      : [];
+    if (initDrawings.length > 0) {
+      state.chart.setDrawings?.(initDrawings);
+      updateDrawCountBadge(initDrawings.length);
+    }
   }
 
+  let _candleReqSeq = 0;
   async function loadSelectedCandles(silent = false) {
     const m = getSelectedMarket();
     if (!m) return;
     if (!silent) ensureMainChart();
+    const seq = ++_candleReqSeq;
+    const bars = RANGE_TO_INTERVAL[state.tradeRange]?.bars || 240;
     try {
-      const res = await api.getCandles(m.id, state.tradeInterval);
+      const res = await api.getCandles(m.id, state.tradeInterval, bars);
+      if (seq !== _candleReqSeq) return;
       state.selectedCandles = res.candles || [];
       if (state.chart && state.selectedCandles.length > 0) {
         state.chart.setIntervalName(state.tradeInterval);
@@ -430,6 +551,7 @@
     state.chart?.setIndicators({ ...state.indicators });
   }
 
+  let _cmpReqSeq = 0;
   async function refreshCompareSeries() {
     if (!state.chart) return;
     const badge = $('compareCountBadge');
@@ -439,27 +561,39 @@
     $('compareLimitHint').textContent = `${1 + state.compareIds.length} / 10 assets`;
 
     if (state.compareIds.length === 0) {
+      _cmpReqSeq++;
       state.chart.setCompareSeries?.([]);
       bar.classList.add('hidden');
       renderComparePopover();
       return;
     }
 
-    const seriesList = [];
-    for (let i = 0; i < state.compareIds.length; i++) {
-      const id = state.compareIds[i];
-      const m = state.marketsById.get(id);
-      if (!m) continue;
-      try {
-        const res = await api.getCandles(m.id, state.tradeInterval);
-        if (res.candles?.length) {
-          seriesList.push({ id: m.id, label: m.ticker, color: COMPARE_PALETTE[i % COMPARE_PALETTE.length], candles: res.candles });
-        }
-      } catch (_) {}
-    }
+    const seq = ++_cmpReqSeq;
+    const bars = RANGE_TO_INTERVAL[state.tradeRange]?.bars || 240;
+    const results = await Promise.all(
+      state.compareIds.map(async (id, i) => {
+        const m = state.marketsById.get(id);
+        if (!m) return null;
+        try {
+          const res = await api.getCandles(m.id, state.tradeInterval, bars);
+          if (res.candles?.length) {
+            return {
+              id: m.id,
+              ticker: m.ticker,
+              label: m.ticker,
+              color: COMPARE_PALETTE[i % COMPARE_PALETTE.length],
+              candles: res.candles,
+            };
+          }
+        } catch (_) {}
+        return null;
+      })
+    );
+    if (seq !== _cmpReqSeq) return;
+    const seriesList = results.filter(Boolean);
     state.chart.setCompareSeries?.(seriesList);
     bar.innerHTML = seriesList
-      .map((s) => `<span class="cmp-chip" style="border-color:${s.color};color:${s.color}">${esc(s.label)} <button data-rm-cmp="${esc(s.id)}">×</button></span>`)
+      .map((s) => `<span class="cmp-chip" style="border-color:${s.color};color:${s.color}">${esc(s.ticker)} <button data-rm-cmp="${esc(s.id)}">×</button></span>`)
       .join('');
     bar.classList.toggle('hidden', seriesList.length === 0);
     renderComparePopover();
@@ -493,12 +627,12 @@
       const bids = (book.bids || []).slice(0, 8);
       const maxSz = Math.max(1, ...asks.map((x) => x.sz), ...bids.map((x) => x.sz));
       $('bookAsks').innerHTML = asks
-        .map((a) => `<div class="book-row ask"><div class="book-bar" style="width:${Math.min(100, (a.sz / maxSz) * 100)}%"></div><span class="neg-val">${fmtPx(a.px)}</span><span class="muted-xs">${Number(a.sz).toFixed(2)}</span></div>`)
+        .map((a) => `<div class="book-row ask"><div class="book-bar" style="width:${Math.min(100, (a.sz / maxSz) * 100)}%"></div><span class="neg-val">${fmtPx(a.px, m.ticker)}</span><span class="muted-xs">${Number(a.sz).toFixed(2)}</span></div>`)
         .join('');
       $('bookBids').innerHTML = bids
-        .map((b) => `<div class="book-row bid"><div class="book-bar" style="width:${Math.min(100, (b.sz / maxSz) * 100)}%"></div><span class="pos-val">${fmtPx(b.px)}</span><span class="muted-xs">${Number(b.sz).toFixed(2)}</span></div>`)
+        .map((b) => `<div class="book-row bid"><div class="book-bar" style="width:${Math.min(100, (b.sz / maxSz) * 100)}%"></div><span class="pos-val">${fmtPx(b.px, m.ticker)}</span><span class="muted-xs">${Number(b.sz).toFixed(2)}</span></div>`)
         .join('');
-      $('bookMidPrice').textContent = fmtPx(m.price);
+      $('bookMidPrice').textContent = fmtPx(m.price, m.ticker);
       if (asks.length && bids.length) {
         const sp = Math.max(0, asks[asks.length - 1].px - bids[0].px);
         const bps = bids[0].px > 0 ? (sp / bids[0].px) * 10000 : 0;
@@ -552,7 +686,7 @@
     const pxEl = $(`gpPrice-${idx}`);
     if (titleEl) titleEl.textContent = `${m.ticker} · ${m.companyName}`;
     if (pxEl) {
-      pxEl.innerHTML = `${fmtPx(m.price)} <span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span>`;
+      pxEl.innerHTML = `${fmtPx(m.price, m.ticker)} <span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span>`;
     }
     try {
       const res = await api.getCandles(m.id, '15m');
@@ -611,7 +745,7 @@
       <div>
         <span class="badge badge-${pos.side}">${pos.side.toUpperCase()} ${Number(pos.leverage).toFixed(1)}×</span>
         <strong>${Number(pos.qty).toFixed(pos.qty < 1 ? 4 : 2)} ${esc(pos.ticker)}</strong>
-        <span class="muted-xs">Entry ${fmtPx(pos.entryPrice)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice) : '—'}</span>
+        <span class="muted-xs">Entry ${fmtPx(pos.entryPrice, pos.ticker)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice, pos.ticker) : '—'}</span>
       </div>
       <div class="${cls}"><strong>${fmtMoney(pos.netUnrealizedPnl, true)} (${fmtPct(pos.roePct)})</strong></div>
       <div class="row-actions">
@@ -627,10 +761,12 @@
     const game = getActiveGame();
     const m = getSelectedMarket();
     const warn = $('ticketRuleWarning');
+    const submitBtn = $('btnSubmitOrder');
     warn.classList.add('hidden');
     if (!game) {
       warn.textContent = 'Join or create a game under Leaderboard to place simulated trades.';
       warn.classList.remove('hidden');
+      if (submitBtn) submitBtn.disabled = true;
       return;
     }
     $('ticketMarginMode').textContent = game.marginEnabled ? `${game.marginMode.toUpperCase()} · MAX ${game.maxLeverage}×` : 'CASH ONLY (1×)';
@@ -644,12 +780,15 @@
     $('orderTypeGroup').querySelectorAll('.seg3-btn').forEach((b) => {
       if (b.dataset.otype !== 'market') b.disabled = !game.allowLimitOrders;
     });
+    if (!game.allowLimitOrders && state.orderType !== 'market') {
+      setOrderType('market', false);
+    }
     const maxLev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m?.maxLeverage || 20);
     const levInput = $('inputLeverage');
     levInput.max = String(maxLev);
     if (Number(levInput.value) > maxLev) levInput.value = String(maxLev);
     $('leverageField').classList.toggle('hidden', maxLev <= 1);
-    $('levTicks').innerHTML = `<span>1×</span><span>${(maxLev / 2).toFixed(1)}×</span><span>${maxLev}×</span>`;
+    $('levTicks').innerHTML = `<span>1×</span><span>${((1 + maxLev) / 2).toFixed(1)}×</span><span>${maxLev}×</span>`;
 
     $('rationaleField').classList.toggle('hidden', game.rationaleMode === 'off');
     $('rationaleLabel').innerHTML =
@@ -657,13 +796,17 @@
         ? 'Trade Thesis / Rationale <span class="warn-text">(required)</span>'
         : 'Trade Thesis / Rationale <span class="muted-xs">(optional)</span>';
 
+    let blocked = false;
     if (m && !game.allowedCategories.includes(m.category)) {
       warn.textContent = `${m.ticker} (${m.category}) is not enabled in "${game.name}".`;
       warn.classList.remove('hidden');
+      blocked = true;
     } else if (game.status !== 'active') {
       warn.textContent = `This competition is ${game.status.toUpperCase()}. Trading is locked.`;
       warn.classList.remove('hidden');
+      blocked = true;
     }
+    if (submitBtn && !_submittingOrder) submitBtn.disabled = blocked;
   }
 
   function updateTicketPreview() {
@@ -676,7 +819,8 @@
       state.orderType !== 'market' && Number($('inputTriggerPrice').value) > 0
         ? Number($('inputTriggerPrice').value)
         : m.markPx || m.price;
-    const lev = game?.marginEnabled ? Math.min(game.maxLeverage, Math.max(1, Number($('inputLeverage').value) || 1)) : 1;
+    const capLev = Math.min(game?.marginEnabled ? game.maxLeverage : 1, m.maxLeverage || 20);
+    const lev = Math.min(capLev, Math.max(1, Number($('inputLeverage').value) || 1));
     const levEl = $('levReadout');
     levEl.textContent = `${lev.toFixed(1)}×`;
     levEl.className = lev >= 8 ? 'neg-val' : lev >= 4 ? 'warn-text' : 'accent-text';
@@ -706,19 +850,23 @@
     fill.style.width = `${usagePct}%`;
     fill.className = `margin-meter-fill ${usagePct >= 80 ? 'danger' : usagePct >= 50 ? 'warn' : ''}`;
 
-    $('pvPrice').textContent = fmtPx(px);
+    $('pvPrice').textContent = fmtPx(px, m.ticker);
     $('pvNotional').textContent = `${fmtMoney(notional)} (${qty.toFixed(qty < 1 ? 4 : 2)} sh)`;
     $('pvMargin').textContent = fmtMoney(marginReq);
     $('pvFee').textContent = `${fmtMoney(fee)} (${(feeBps / 100).toFixed(2)}%)`;
-    $('pvLiq').textContent = liqPx ? fmtPx(liqPx) : 'No Liq (1× Long)';
+    $('pvLiq').textContent = liqPx ? fmtPx(liqPx, m.ticker) : 'No Liq (1× Long)';
     $('pvCash').textContent = acct ? fmtMoney(acct.cashBalance) : '—';
 
     const btn = $('btnSubmitOrder');
     btn.className = `btn btn-block ${state.tradeSide === 'long' ? 'btn-long' : 'btn-short'}`;
-    btn.textContent = `${state.tradeSide === 'long' ? 'Buy / Long' : 'Sell / Short'} ${m.ticker} (${state.orderType.toUpperCase()})`;
+    if (!_submittingOrder) {
+      btn.textContent = `${state.tradeSide === 'long' ? 'Buy / Long' : 'Sell / Short'} ${m.ticker} (${state.orderType.toUpperCase()})`;
+    }
   }
 
+  let _submittingOrder = false;
   async function submitOrder() {
+    if (_submittingOrder) return;
     const game = getActiveGame();
     const m = getSelectedMarket();
     const fb = $('ticketFeedback');
@@ -731,7 +879,8 @@
     if (!m) return;
     const unit = $('sizeUnitSelect').value;
     const rawAmt = Number($('inputOrderSize').value);
-    const lev = game.marginEnabled ? Number($('inputLeverage').value) || 1 : 1;
+    const capLev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m.maxLeverage || 20);
+    const lev = Math.min(capLev, Math.max(1, Number($('inputLeverage').value) || 1));
     const payload = {
       symbolId: m.id, ticker: m.ticker, side: state.tradeSide, orderType: state.orderType,
       leverage: lev, stopLoss: $('inputSL').value || null, takeProfit: $('inputTP').value || null,
@@ -743,6 +892,10 @@
     if (state.orderType === 'limit') payload.limitPrice = Number($('inputTriggerPrice').value);
     if (state.orderType === 'stop') payload.stopPrice = Number($('inputTriggerPrice').value);
 
+    const btn = $('btnSubmitOrder');
+    _submittingOrder = true;
+    btn.disabled = true;
+    btn.textContent = 'Placing Order…';
     try {
       const res = await api.placeOrder(game.id, payload);
       $('inputRationale').value = '';
@@ -754,11 +907,15 @@
     } catch (err) {
       fb.innerHTML = `<span class="neg-val">${esc(err.message)}</span>`;
       showToast(err.message, true);
+    } finally {
+      _submittingOrder = false;
+      updateTicketRulesAndMax();
+      updateTicketPreview();
     }
   }
 
   // ==================== PORTFOLIO BENTO DASHBOARD (DONUT + P/L BARS + HOVER CURVE) ====================
-  let _portfolioInFlight = false;
+  let _portfolioReqSeq = 0;
   let _lastPosSig = '';
   let _lastOpenOrdersSig = '';
   let _lastTradesSig = '';
@@ -766,16 +923,39 @@
   async function refreshPortfolio() {
     const game = getActiveGame();
     if (!game || !state.user || !game.isJoined) {
-      $('portfolioNoGame').classList.add('hidden');
-      if (!state.user || !game) $('portfolioNoGame').classList.remove('hidden');
+      _portfolioReqSeq++;
+      state.portfolio = null;
+      _lastPosSig = '';
+      _lastOpenOrdersSig = '';
+      _lastTradesSig = '';
+      const heroTitle = $('portfolioNoGameTitle');
+      const heroDesc = $('portfolioNoGameDesc');
+      if (heroTitle && heroDesc) {
+        if (!state.user) {
+          heroTitle.textContent = 'Sign In to Track Your Portfolio';
+          heroDesc.textContent = 'Sign in with a classroom nickname to join a competition and track live P/L, equity curves, and rankings.';
+        } else if (game && !game.isJoined) {
+          heroTitle.textContent = `Join "${game.name}"`;
+          heroDesc.textContent = 'You are viewing this competition as a spectator or host-only advisor. Join it under Games & Leaderboard to open a simulated portfolio.';
+        } else {
+          heroTitle.textContent = 'Welcome to MarketArena';
+          heroDesc.textContent = 'Join an Investment Club competition or create your own 24/7 paper-trading challenge with custom cash, margin, and rules.';
+        }
+      }
+      $('portfolioNoGame').classList.remove('hidden');
       $('portfolioContent').classList.add('hidden');
+      renderTickerPositionStrip();
+      renderSidebarMarkets();
       updateTitlebarBanner();
+      updateTicketRulesAndMax();
+      updateTicketPreview();
       return;
     }
-    if (_portfolioInFlight) return;
-    _portfolioInFlight = true;
+    const seq = ++_portfolioReqSeq;
     try {
-      state.portfolio = await api.getPortfolio(game.id);
+      const pf = await api.getPortfolio(game.id);
+      if (seq !== _portfolioReqSeq) return;
+      state.portfolio = pf;
       $('portfolioNoGame').classList.add('hidden');
       $('portfolioContent').classList.remove('hidden');
       renderPortfolio();
@@ -785,10 +965,9 @@
       updateTicketRulesAndMax();
       updateTicketPreview();
     } catch (_) {
+      if (seq !== _portfolioReqSeq) return;
       $('portfolioNoGame').classList.remove('hidden');
       $('portfolioContent').classList.add('hidden');
-    } finally {
-      _portfolioInFlight = false;
     }
   }
 
@@ -980,16 +1159,22 @@
       .join('');
   }
 
+  const _eqCurveState = { snapshots: [], startCash: 100000, currentEquity: 100000, padL: 64, pw: 200, ptsLen: 2, bound: false, rafId: 0 };
   function drawEquityCurve(snapshots, startCash, currentEquity, hoverIdx = -1) {
     const canvas = $('equityCurveCanvas');
     if (!canvas) return;
     const rect = canvas.parentElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(260, rect.width);
-    const h = Math.max(190, rect.height);
-    canvas.width = w * dpr; canvas.height = h * dpr;
+    const w = Math.max(260, Math.round(rect.width));
+    const h = Math.max(190, Math.round(rect.height));
+    const tw = Math.round(w * dpr);
+    const th = Math.round(h * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+    }
     const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
     const pts = (snapshots || []).map((s) => ({
@@ -1056,16 +1241,35 @@
       $('perfHoverHud').textContent = `${fmtTime(hp.t)} · Equity ${fmtMoney(hp.usd)} (${fmtPct(hp.pct)})`;
     }
 
-    canvas.onmousemove = (ev) => {
-      const r = canvas.getBoundingClientRect();
-      const frac = Math.max(0, Math.min(1, (ev.clientX - r.left - pad.l) / Math.max(1, pw)));
-      const idx = Math.round(frac * (pts.length - 1));
-      drawEquityCurve(snapshots, startCash, currentEquity, idx);
-    };
-    canvas.onmouseleave = () => {
-      $('perfHoverHud').textContent = 'Hover chart to inspect equity history · Benchmark: S&P 500';
-      drawEquityCurve(snapshots, startCash, currentEquity, -1);
-    };
+    _eqCurveState.snapshots = snapshots;
+    _eqCurveState.startCash = startCash;
+    _eqCurveState.currentEquity = currentEquity;
+    _eqCurveState.padL = pad.l;
+    _eqCurveState.pw = pw;
+    _eqCurveState.ptsLen = pts.length;
+
+    if (!_eqCurveState.bound) {
+      _eqCurveState.bound = true;
+      canvas.addEventListener('mousemove', (ev) => {
+        const clientX = ev.clientX;
+        if (_eqCurveState.rafId) return;
+        _eqCurveState.rafId = requestAnimationFrame(() => {
+          _eqCurveState.rafId = 0;
+          const r = canvas.getBoundingClientRect();
+          const frac = Math.max(0, Math.min(1, (clientX - r.left - _eqCurveState.padL) / Math.max(1, _eqCurveState.pw)));
+          const idx = Math.round(frac * (_eqCurveState.ptsLen - 1));
+          drawEquityCurve(_eqCurveState.snapshots, _eqCurveState.startCash, _eqCurveState.currentEquity, idx);
+        });
+      });
+      canvas.addEventListener('mouseleave', () => {
+        if (_eqCurveState.rafId) {
+          cancelAnimationFrame(_eqCurveState.rafId);
+          _eqCurveState.rafId = 0;
+        }
+        $('perfHoverHud').textContent = 'Hover chart to inspect equity history · Benchmark: S&P 500';
+        drawEquityCurve(_eqCurveState.snapshots, _eqCurveState.startCash, _eqCurveState.currentEquity, -1);
+      });
+    }
   }
 
   // ==================== GAMES, PODIUM & LEADERBOARD ====================
@@ -1083,8 +1287,7 @@
     }
     renderGameSelector();
     renderGamesList();
-    const g = getActiveGame();
-    $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
+    updateHostNavVisibility();
   }
 
   function renderGameSelector() {
@@ -1117,7 +1320,7 @@
         <div class="game-item ${g.id === state.activeGameId ? 'active' : ''}" data-pick-game="${esc(g.id)}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">
             <strong>${esc(g.name)}</strong>
-            <span class="badge badge-${g.status === 'active' ? 'active' : g.status === 'paused' ? 'paused' : 'ended'}">${g.status}</span>
+            <span class="badge badge-${g.status === 'active' ? 'active' : g.status === 'paused' ? 'paused' : 'ended'}">${esc(g.status)}</span>
           </div>
           <div class="muted-xs">${esc(g.description || '24/7 educational paper trading')}</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:5px;font-size:11px;color:var(--text-sec);">
@@ -1237,7 +1440,7 @@
       ['TOTAL TRADES', String(totalTrades), `${recentTrades.length} recent logs`],
       ['LIQUIDATIONS', String(totalLiqs), totalLiqs > 0 ? 'Review risk sizing' : 'Healthy class risk'],
     ]
-      .map(([l, v, s]) => `<div class="kpi-card"><span class="kpi-label">${l}</span><strong class="kpi-val">${v}</strong><span class="kpi-sub">${s}</span></div>`)
+      .map(([l, v, s]) => `<div class="kpi-card"><span class="kpi-label">${esc(l)}</span><strong class="kpi-val">${esc(v)}</strong><span class="kpi-sub">${esc(s)}</span></div>`)
       .join('');
 
     $('hostRosterBody').innerHTML =
@@ -1267,7 +1470,7 @@
       list.length === 0
         ? 'No alerts set for this asset.'
         : list
-            .map((a, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;"><span>${a.dir === 'above' ? '▲ Above' : '▼ Below'} <strong>${fmtPx(a.price)}</strong></span><button class="btn btn-xs btn-danger" data-del-alert="${i}">×</button></div>`)
+            .map((a, i) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;"><span>${a.dir === 'above' ? '▲ Above' : '▼ Below'} <strong>${fmtPx(a.price, m?.ticker)}</strong></span><button class="btn btn-xs btn-danger" data-del-alert="${i}">×</button></div>`)
             .join('');
   }
 
@@ -1280,8 +1483,8 @@
       for (let i = arr.length - 1; i >= 0; i--) {
         const a = arr[i];
         if ((a.dir === 'above' && px >= a.price) || (a.dir === 'below' && px <= a.price)) {
-          showToast(`🔔 Alert: ${m?.ticker || id} crossed ${a.dir} ${fmtPx(a.price)} (now ${fmtPx(px)})`);
-          global.HS?.playAlertSound?.();
+          showToast(`🔔 Alert: ${m?.ticker || id} crossed ${a.dir} ${fmtPx(a.price, m?.ticker)} (now ${fmtPx(px, m?.ticker)})`);
+          playAlertSound();
           arr.splice(i, 1);
           changed = true;
         }
@@ -1367,15 +1570,8 @@
     });
 
     // Game switcher & Color Region
-    $('activeGameSelect').addEventListener('change', async (e) => {
-      state.activeGameId = e.target.value;
-      localStorage.setItem('ma_active_game', state.activeGameId);
-      renderGameSelector(); renderGamesList();
-      const g = getActiveGame();
-      $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
-      updateTicketRulesAndMax(); renderSidebarMarkets();
-      await refreshPortfolio(); await refreshLeaderboard();
-      if (state.activeTab === 'host' && g?.isHost) refreshHostConsole();
+    $('activeGameSelect').addEventListener('change', (e) => {
+      switchActiveGame(e.target.value);
     });
     $('btnColorToggle').addEventListener('click', () => {
       state.colorRegion = state.colorRegion === 'us' ? 'asia' : 'us';
@@ -1502,7 +1698,7 @@
       localStorage.setItem('ma_alerts_v2', JSON.stringify(state.alerts));
       $('alertPriceInput').value = '';
       renderAlertsBadge(); syncChartLines();
-      showToast(`Alert set on ${m.ticker} at ${fmtPx(px)}`);
+      showToast(`Alert set on ${m.ticker} at ${fmtPx(px, m.ticker)}`);
     });
     $('alertList').addEventListener('click', (e) => {
       const del = e.target.closest('[data-del-alert]');
@@ -1538,11 +1734,27 @@
       b.addEventListener('click', () => {
         const acct = state.portfolio?.account, game = getActiveGame(), m = getSelectedMarket();
         if (!acct || !game || !m) return;
-        const maxCol = Math.min(acct.cashBalance * 0.995, acct.equity * (game.maxPositionPct / 100));
+        const capLev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m.maxLeverage || 20);
+        const lev = Math.min(capLev, Math.max(1, Number($('inputLeverage').value) || 1));
+        const feeRate = (game.feeBps || 0) / 10_000;
+        const refPx =
+          state.orderType !== 'market' && Number($('inputTriggerPrice').value) > 0
+            ? Number($('inputTriggerPrice').value)
+            : m.markPx || m.price;
+        if (!Number.isFinite(refPx) || refPx <= 0) return;
+        const maxByCash = (acct.cashBalance / (1 + lev * feeRate)) * 0.999;
+        const existingPos = acct.positions?.find((p) => (p.symbolId === m.id || p.ticker === m.ticker) && p.side === state.tradeSide);
+        const usedOnSameSide = existingPos ? Number(existingPos.allocatedMargin || 0) : 0;
+        const maxByCap = Math.max(0, acct.equity * (game.maxPositionPct / 100) - usedOnSameSide);
+        const maxCol = Math.max(0, Math.min(maxByCash, maxByCap));
         const targetCol = Math.max(0, maxCol * (b.dataset.pct === 'max' ? 1 : Number(b.dataset.pct) / 100));
-        const lev = game.marginEnabled ? Number($('inputLeverage').value) || 1 : 1;
         const unit = $('sizeUnitSelect').value;
-        $('inputOrderSize').value = unit === 'margin' ? targetCol.toFixed(2) : unit === 'notional' ? (targetCol * lev).toFixed(2) : ((targetCol * lev) / m.price).toFixed(4);
+        $('inputOrderSize').value =
+          unit === 'margin'
+            ? targetCol.toFixed(2)
+            : unit === 'notional'
+              ? (targetCol * lev).toFixed(2)
+              : ((targetCol * lev) / refPx).toFixed(4);
         updateTicketPreview();
       })
     );
@@ -1559,11 +1771,25 @@
 
     // Modals, Legal, Auth, Settings, Create Game, Join, Host Controls
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
+    document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+      bd.addEventListener('click', (e) => {
+        if (e.target !== bd) return;
+        if (bd.id === 'modalLegal' && !localStorage.getItem('ma_legal_ack_v1')) return;
+        closeModal(bd.id);
+      });
+    });
     $('btnLegal').addEventListener('click', () => openModal('modalLegal'));
     $('btnAcceptLegal').addEventListener('click', () => { localStorage.setItem('ma_legal_ack_v1', '1'); closeModal('modalLegal'); });
     $('btnAuthAction').addEventListener('click', () => (state.user ? openModal('modalSettings') : openModal('modalAuth')));
     $('btnSettings').addEventListener('click', () => { $('settingsServerUrl').value = api.baseUrl; openModal('modalSettings'); });
-    $('btnSaveSettings').addEventListener('click', () => { api.setServerUrl($('settingsServerUrl').value); location.reload(); });
+    $('btnSaveSettings').addEventListener('click', () => {
+      try {
+        api.setServerUrl($('settingsServerUrl').value);
+        location.reload();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
     const clearAuthForms = () => {
       ['loginUsername', 'loginPassword', 'regDisplayName', 'regUsername', 'regPassword'].forEach((id) => {
         if ($(id)) $(id).value = '';
@@ -1575,6 +1801,8 @@
       await api.logout();
       state.user = null;
       state.portfolio = null;
+      state.leaderboardData = null;
+      state.hostData = null;
       _lastPosSig = '';
       _lastOpenOrdersSig = '';
       _lastTradesSig = '';
@@ -1583,21 +1811,34 @@
       updateAuthButton();
       await loadGames();
       refreshPortfolio();
+      api.connectStream();
       showToast('Signed out.');
     });
     $('btnDeleteAccount').addEventListener('click', async () => {
       if (!confirm('Permanently delete your account and all simulated trading data?')) return;
-      await api.deleteMyAccount(); showToast('Account and data deleted.'); setTimeout(() => location.reload(), 500);
+      try {
+        await api.deleteMyAccount();
+        showToast('Account and data deleted.');
+        setTimeout(() => location.reload(), 500);
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
     $('btnResetMyAccount').addEventListener('click', async () => {
       const g = getActiveGame();
       if (!g || !confirm(`Reset your portfolio in "${g.name}" back to ${fmtMoney(g.startingCash)}?`)) return;
-      await api.resetMyAccount(g.id); showToast('Portfolio reset.'); await refreshPortfolio(); refreshLeaderboard();
+      try {
+        await api.resetMyAccount(g.id);
+        showToast('Portfolio reset.');
+        await refreshPortfolio();
+        refreshLeaderboard();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     $('authTabLogin').addEventListener('click', () => { $('authTabLogin').classList.add('active'); $('authTabRegister').classList.remove('active'); $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden'); });
     $('authTabRegister').addEventListener('click', () => { $('authTabRegister').classList.add('active'); $('authTabLogin').classList.remove('active'); $('registerForm').classList.remove('hidden'); $('loginForm').classList.add('hidden'); });
-    document.querySelectorAll('[data-demo-user]').forEach((b) => b.addEventListener('click', () => { $('loginUsername').value = b.dataset.demoUser; $('loginPassword').value = b.dataset.demoPass; $('loginForm').requestSubmit(); }));
 
     $('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault(); $('loginError').textContent = '';
@@ -1606,6 +1847,7 @@
         state.user = res.user; clearAuthForms(); closeModal('modalAuth'); updateAuthButton();
         showToast(`Welcome back, ${state.user.displayName}!`);
         await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
+        api.connectStream();
       } catch (err) { $('loginError').textContent = err.message; }
     });
     $('registerForm').addEventListener('submit', async (e) => {
@@ -1615,6 +1857,7 @@
         state.user = res.user; clearAuthForms(); closeModal('modalAuth'); updateAuthButton();
         showToast(`Welcome, ${state.user.displayName}!`);
         await loadGames(); await refreshPortfolio();
+        api.connectStream();
       } catch (err) { $('regError').textContent = err.message; }
     });
 
@@ -1636,9 +1879,9 @@
           allowReset: $('cgAllowReset').checked, joinAsPlayer: $('cgJoinAsPlayer').checked, allowedCategories: cats,
         });
         closeModal('modalCreateGame');
-        state.activeGameId = res.game.id; localStorage.setItem('ma_active_game', state.activeGameId);
         showToast(`Competition launched! Join Code: ${res.game.joinCode}`);
-        await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
+        await loadGames();
+        await switchActiveGame(res.game.id);
         setActiveTab(res.game.isJoined === false ? 'host' : 'trade');
       } catch (err) { $('cgError').textContent = err.message; }
     });
@@ -1649,9 +1892,9 @@
       try {
         const res = await api.joinGame({ joinCode: $('inputJoinCode').value, teamName: $('inputJoinTeam').value });
         $('inputJoinCode').value = '';
-        state.activeGameId = res.game.id; localStorage.setItem('ma_active_game', state.activeGameId);
         showToast(`Joined "${res.game.name}"!`);
-        await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
+        await loadGames();
+        await switchActiveGame(res.game.id);
         setActiveTab('trade');
       } catch (err) { showToast(err.message, true); }
     });
@@ -1664,15 +1907,33 @@
       refreshLeaderboard();
     });
 
-    $('btnHostPause').addEventListener('click', async () => { await api.setHostGameStatus(getActiveGame().id, 'paused'); showToast('Competition paused.'); await loadGames(); refreshHostConsole(); });
-    $('btnHostResume').addEventListener('click', async () => { await api.setHostGameStatus(getActiveGame().id, 'active'); showToast('Competition resumed.'); await loadGames(); refreshHostConsole(); });
-    $('btnHostEnd').addEventListener('click', async () => { if (!confirm('End this competition and lock final rankings?')) return; await api.setHostGameStatus(getActiveGame().id, 'ended'); showToast('Competition ended.'); await loadGames(); refreshHostConsole(); });
+    $('btnHostPause').addEventListener('click', async () => {
+      try { await api.setHostGameStatus(getActiveGame().id, 'paused'); showToast('Competition paused.'); await loadGames(); refreshHostConsole(); }
+      catch (err) { showToast(err.message, true); }
+    });
+    $('btnHostResume').addEventListener('click', async () => {
+      try { await api.setHostGameStatus(getActiveGame().id, 'active'); showToast('Competition resumed.'); await loadGames(); refreshHostConsole(); }
+      catch (err) { showToast(err.message, true); }
+    });
+    $('btnHostEnd').addEventListener('click', async () => {
+      if (!confirm('End this competition and lock final rankings?')) return;
+      try { await api.setHostGameStatus(getActiveGame().id, 'ended'); showToast('Competition ended.'); await loadGames(); refreshHostConsole(); }
+      catch (err) { showToast(err.message, true); }
+    });
     $('btnExportStandings').addEventListener('click', async () => { try { await api.downloadCsv(getActiveGame().id, getActiveGame().joinCode, 'standings'); showToast('Standings CSV downloaded.'); } catch (e) { showToast(e.message, true); } });
     $('btnExportTrades').addEventListener('click', async () => { try { await api.downloadCsv(getActiveGame().id, getActiveGame().joinCode, 'trades'); showToast('Trades CSV downloaded.'); } catch (e) { showToast(e.message, true); } });
     $('btnHostDelete').addEventListener('click', async () => {
       const g = getActiveGame();
       if (!g || !confirm(`Permanently delete "${g.name}" and purge all participant data?`)) return;
-      await api.deleteGame(g.id); showToast('Competition purged.'); await loadGames(); setActiveTab('games'); refreshPortfolio();
+      try {
+        await api.deleteGame(g.id);
+        showToast('Competition purged.');
+        await loadGames();
+        await switchActiveGame(state.activeGameId);
+        setActiveTab('games');
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     $('riskEditForm').addEventListener('submit', async (e) => {
@@ -1707,32 +1968,43 @@
         if (!pos) return;
         $('riskPosId').value = pos.id;
         $('riskModalTitle').textContent = `SL / TP · ${pos.ticker} (${pos.side.toUpperCase()})`;
-        $('riskPosInfo').textContent = `Entry ${fmtPx(pos.entryPrice)} · Mark ${fmtPx(pos.markPrice)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice) : '—'}`;
+        $('riskPosInfo').textContent = `Entry ${fmtPx(pos.entryPrice, pos.ticker)} · Mark ${fmtPx(pos.markPrice, pos.ticker)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice, pos.ticker) : '—'}`;
         $('riskSlInput').value = pos.stopLoss ?? ''; $('riskTpInput').value = pos.takeProfit ?? ''; $('riskEditError').textContent = '';
         openModal('modalRiskEdit');
         return;
       }
       const cancelBtn = e.target.closest('[data-cancel-order]');
-      if (cancelBtn) { await api.cancelOrder(getActiveGame().id, cancelBtn.dataset.cancelOrder); showToast('Order canceled.'); refreshPortfolio(); return; }
+      if (cancelBtn) {
+        try { await api.cancelOrder(getActiveGame().id, cancelBtn.dataset.cancelOrder); showToast('Order canceled.'); refreshPortfolio(); }
+        catch (err) { showToast(err.message, true); }
+        return;
+      }
       const qJoin = e.target.closest('[data-quick-join]');
       if (qJoin) {
         e.stopPropagation();
         if (!state.user) return openModal('modalAuth');
-        try { const res = await api.joinGame({ joinCode: qJoin.dataset.quickJoin }); state.activeGameId = res.game.id; showToast(`Joined "${res.game.name}"!`); await loadGames(); await refreshPortfolio(); await refreshLeaderboard(); }
-        catch (err) { showToast(err.message, true); }
+        try {
+          const res = await api.joinGame({ joinCode: qJoin.dataset.quickJoin });
+          showToast(`Joined "${res.game.name}"!`);
+          await loadGames();
+          await switchActiveGame(res.game.id);
+        } catch (err) { showToast(err.message, true); }
         return;
       }
       const pick = e.target.closest('[data-pick-game]');
       if (pick) {
-        state.activeGameId = pick.dataset.pickGame; localStorage.setItem('ma_active_game', state.activeGameId);
-        renderGameSelector(); renderGamesList();
-        const g = getActiveGame(); $('navHostTab').classList.toggle('hidden', !g || !g.isHost);
-        await refreshLeaderboard(); await refreshPortfolio();
+        await switchActiveGame(pick.dataset.pickGame);
         return;
       }
       const hostReset = e.target.closest('[data-host-reset]');
       if (hostReset && confirm('Reset this student account back to starting cash?')) {
-        await api.hostResetParticipant(getActiveGame().id, hostReset.dataset.hostReset); showToast('Student account reset.'); refreshHostConsole();
+        try {
+          await api.hostResetParticipant(getActiveGame().id, hostReset.dataset.hostReset);
+          showToast('Student account reset.');
+          refreshHostConsole();
+        } catch (err) {
+          showToast(err.message, true);
+        }
       }
     });
 
@@ -1747,7 +2019,19 @@
       if ((e.metaKey || e.ctrlKey) && e.key === '5') { e.preventDefault(); setActiveTab('tools'); return; }
       if ((e.metaKey || e.ctrlKey) && e.key === '6') { e.preventDefault(); setActiveTab('games'); return; }
       if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); state.chart?.resetView?.(); return; }
-      if (e.key === 'Escape') { closeAllPopovers(); state.chart?.setActiveTool?.('cursor'); return; }
+      if (e.key === 'Escape') {
+        const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'));
+        if (openModals.length > 0) {
+          for (const bd of openModals) {
+            if (bd.id === 'modalLegal' && !localStorage.getItem('ma_legal_ack_v1')) continue;
+            closeModal(bd.id);
+          }
+          return;
+        }
+        closeAllPopovers();
+        state.chart?.setActiveTool?.('cursor');
+        return;
+      }
       if (inInput || state.activeTab !== 'trade') return;
       const keyMap = { t: 'trendline', r: 'ray', e: 'extline', h: 'hline', j: 'hray', v: 'vline', p: 'pchannel', c: 'channel', b: 'rect', o: 'ellipse', a: 'arrow', d: 'brush', n: 'note', g: 'pricelabel', f: 'fib', m: 'measure', l: 'position' };
       const k = e.key.toLowerCase();
@@ -1772,13 +2056,15 @@
       m.change24hPct = m.prevDayPx > 0 ? (m.change24h / m.prevDayPx) * 100 : 0;
       if (id === state.selectedSymbolId) selectedUpdated = true;
       state.chart?.upsertCompareTick?.(id, px);
-      state.gridSymbols.forEach((gs, idx) => {
-        if (gs === id && state.gridCharts[idx]) {
-          state.gridCharts[idx].applyLiveTickPrice?.(px);
-          const pxEl = $(`gpPrice-${idx}`);
-          if (pxEl) pxEl.innerHTML = `${fmtPx(px)} <span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span>`;
-        }
-      });
+      if (state.activeTab === 'grid') {
+        state.gridSymbols.forEach((gs, idx) => {
+          if (gs === id && state.gridCharts[idx]) {
+            state.gridCharts[idx].applyLiveTickPrice?.(px);
+            const pxEl = $(`gpPrice-${idx}`);
+            if (pxEl) pxEl.innerHTML = `${fmtPx(px, m.ticker)} <span class="${m.change24hPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(m.change24hPct)}</span>`;
+          }
+        });
+      }
     }
     checkTriggeredAlerts(prices);
     renderSidebarMarkets(flashMap);
@@ -1788,7 +2074,13 @@
         renderTradeAssetHeader();
         state.chart?.applyLiveTickPrice?.(m.price);
         updateTicketPreview();
-        if (state.activeTab === 'insights') renderInsightsView();
+        if (state.activeTab === 'insights') {
+          if (global.MAInsightsPanel?.updateInsightsLivePriceOnly) {
+            global.MAInsightsPanel.updateInsightsLivePriceOnly(m);
+          } else {
+            renderInsightsView();
+          }
+        }
       }
     }
   }
@@ -1813,15 +2105,42 @@
     applyColorRegion();
     bindEvents();
 
+    api.onUnauthorized = () => {
+      if (!state.user) return;
+      state.user = null;
+      state.portfolio = null;
+      state.leaderboardData = null;
+      state.hostData = null;
+      updateAuthButton();
+      updateHostNavVisibility();
+      refreshPortfolio();
+      showToast('Your session expired. Please sign in again.', true);
+      openModal('modalAuth');
+    };
+
     const det = await api.detectMode();
     state.mode = det.mode;
 
-    const me = await api.getMe();
+    const isLocalHost = ['localhost', '127.0.0.1'].includes(global.location?.hostname || '');
+    if (det.health?.demoMode === true && isLocalHost) {
+      const demoBox = $('demoCredsBox');
+      if (demoBox) {
+        demoBox.classList.remove('hidden');
+        const devPasses = { teacher: 'arena2026', alex_chen: 'student123' };
+        demoBox.querySelectorAll('[data-demo-user]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const u = b.dataset.demoUser;
+            $('loginUsername').value = u;
+            $('loginPassword').value = devPasses[u] || '';
+            $('loginForm').requestSubmit();
+          });
+        });
+      }
+    }
+
+    const [me] = await Promise.all([api.getMe(), loadMarkets(), loadGames()]);
     state.user = me.user || null;
     updateAuthButton();
-
-    await loadMarkets();
-    await loadGames();
     updateTicketRulesAndMax();
 
     // Initialize 5-Calculator Suite with 1-click "Send to Order Ticket"
@@ -1832,8 +2151,13 @@
       getGame: getActiveGame,
       onSendToTicket: ({ side, qty, leverage, stopLoss, takeProfit }) => {
         const game = getActiveGame();
-        const maxLev = game?.marginEnabled ? game.maxLeverage : 1;
-        state.tradeSide = side === 'short' ? 'short' : 'long';
+        const m = getSelectedMarket();
+        const maxLev = Math.min(game?.marginEnabled ? game.maxLeverage : 1, m?.maxLeverage || 20);
+        const targetSide = side === 'short' && game && !game.allowShorting ? 'long' : side === 'short' ? 'short' : 'long';
+        if (side === 'short' && game && !game.allowShorting) {
+          showToast('Short selling is disabled in this competition — switched ticket to Long.', true);
+        }
+        state.tradeSide = targetSide;
         $('btnSideLong').classList.toggle('active', state.tradeSide === 'long');
         $('btnSideShort').classList.toggle('active', state.tradeSide === 'short');
         setOrderType('market', false);
@@ -1850,7 +2174,11 @@
     state.toolsPanel.init();
 
     ensureMainChart();
-    await loadSelectedCandles();
+    await Promise.all([
+      loadSelectedCandles(),
+      state.user ? refreshPortfolio() : Promise.resolve(),
+      state.user ? refreshLeaderboard() : Promise.resolve(),
+    ]);
 
     if (!localStorage.getItem('ma_legal_ack_v1')) {
       openModal('modalLegal');
@@ -1858,12 +2186,16 @@
       openModal('modalAuth');
     }
 
-    if (state.user) {
-      await refreshPortfolio();
-      await refreshLeaderboard();
-    }
-
     api.connectStream({
+      onStatus: (st) => {
+        const prev = state.streamConnected;
+        state.streamConnected = Boolean(st?.connected);
+        updateFeedBadge();
+        if (!prev && state.streamConnected) {
+          loadMarkets();
+          if (state.user) refreshPortfolio();
+        }
+      },
       onMarket: (ev) => {
         if (ev.type === 'ticks') applyIncomingTicks(ev.prices);
         else if (ev.type === 'refresh') loadMarkets();
@@ -1872,11 +2204,23 @@
         if (state.activeTab === 'games') refreshLeaderboard();
         if (state.activeTab === 'host') refreshHostConsole();
       },
+      onFunding: () => {
+        if (state.user) refreshPortfolio();
+      },
       onEngine: (ev) => {
-        refreshPortfolio();
-        refreshLeaderboard();
-        const liq = (ev.events || []).find((x) => x.type === 'liquidation');
-        if (liq) showToast(`Liquidation executed on ${liq.ticker}`, true);
+        const events = ev.events || [];
+        const myPid = state.portfolio?.account?.participantId;
+        const affectsMe = myPid && events.some((x) => x.participantId === myPid);
+        const affectsGame = state.activeGameId && events.some((x) => x.gameId === state.activeGameId);
+        if (affectsMe) {
+          refreshPortfolio();
+          const myLiq = events.find((x) => x.type === 'liquidation' && x.participantId === myPid);
+          if (myLiq) showToast(`Liquidation executed on ${myLiq.ticker}`, true);
+        }
+        if (affectsGame) {
+          refreshLeaderboard();
+          if (state.activeTab === 'host') refreshHostConsole();
+        }
       },
     });
 

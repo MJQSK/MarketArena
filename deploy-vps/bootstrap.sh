@@ -35,22 +35,21 @@ if [ ! -f .env ]; then
   read -r -p "Domain for MarketArena [${DEFAULT_DOMAIN}]: " INPUT_DOMAIN </dev/tty
   ARENA_DOMAIN="${INPUT_DOMAIN:-$DEFAULT_DOMAIN}"
 
-  read -r -s -p "Strong password for 'teacher' host account: " INPUT_PASS </dev/tty
+  read -r -s -p "Strong password for 'teacher' host account (min 8 chars): " INPUT_PASS </dev/tty
   echo
-  if [ -z "${INPUT_PASS}" ]; then
-    echo "Error: password cannot be empty." >&2
+  if [ "${#INPUT_PASS}" -lt 8 ]; then
+    echo "Error: password must be at least 8 characters." >&2
     exit 1
   fi
 
-  cat > .env <<EOF
-ARENA_DOMAIN=${ARENA_DOMAIN}
-MARKETARENA_HOST_PASSWORD=${INPUT_PASS}
-EOF
+  # Escape literal $ as $$ for Docker Compose .env interpolation safety
+  SAFE_PASS="${INPUT_PASS//\$/\$\$}"
+  umask 077
+  printf 'ARENA_DOMAIN=%s\nMARKETARENA_HOST_PASSWORD=%s\nMARKETARENA_SEED_DEMO=false\n' "${ARENA_DOMAIN}" "${SAFE_PASS}" > .env
   chmod 600 .env
 else
   echo "[3/5] Existing .env found — keeping current configuration."
-  # shellcheck disable=SC1091
-  source .env
+  ARENA_DOMAIN="$(awk -F= '/^ARENA_DOMAIN=/{print $2; exit}' .env)"
 fi
 
 echo "[4/5] Building and launching MarketArena + Caddy HTTPS..."
@@ -62,8 +61,12 @@ chmod +x "${INSTALL_DIR}/deploy-vps/backup-sqlite.sh"
 
 echo ""
 echo "Checking container health..."
-sleep 4
-docker exec marketarena node -e "fetch('http://127.0.0.1:3470/api/health').then(r=>r.text()).then(console.log)"
+for _ in $(seq 1 15); do
+  if docker exec marketarena node -e "fetch('http://127.0.0.1:3470/api/health').then(r=>r.text()).then(t=>{console.log(t);process.exit(0)}).catch(()=>process.exit(1))" 2>/dev/null; then
+    break
+  fi
+  sleep 2
+done
 echo ""
 echo "Done! Open: https://${ARENA_DOMAIN}"
 echo "To update later: cd ${INSTALL_DIR} && git pull && cd deploy-vps && docker compose up -d --build"

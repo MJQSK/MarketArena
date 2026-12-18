@@ -1,12 +1,32 @@
 # MarketArena + Multi-Project Reverse Proxy (Automatic Free HTTPS via Let's Encrypt)
-# ARENA_DOMAIN comes from deploy-vps/.env (e.g. arena.yourdomain.com or 1-2-3-4.sslip.io)
+# ARENA_DOMAIN comes from deploy-vps/.env (e.g. arena.yourdomain.com or 47-243-153-38.sslip.io)
 
 {$ARENA_DOMAIN} {
-    encode zstd gzip
+    request_body {
+        max_size 512KB
+    }
 
-    # Reverse proxy to MarketArena container; flush_interval -1 keeps SSE /api/stream instant
-    reverse_proxy marketarena:3470 {
-        flush_interval -1
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        -Server
+    }
+
+    # Unbuffered SSE live price stream (no compression buffering)
+    @sse path /api/stream
+    handle @sse {
+        reverse_proxy marketarena:3470 {
+            flush_interval -1
+        }
+    }
+
+    # All other HTML / JS / CSS / JSON routes compressed with zstd + gzip
+    handle {
+        encode zstd gzip
+        reverse_proxy marketarena:3470 {
+            health_uri /api/health
+            health_interval 30s
+        }
     }
 }
 

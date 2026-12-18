@@ -24,7 +24,7 @@
           <span class="brand-tag">24/7 SIM</span>
         </div>
 
-        <select id="activeGameSelect" class="game-select" title="Switch active competition"></select>
+        <select id="activeGameSelect" class="game-select" title="Switch active competition" aria-label="Active competition"></select>
         <span id="gameCountdownPill" class="status-pill hidden"></span>
       </div>
 
@@ -93,8 +93,8 @@
           <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
-          <input id="sidebarSearch" type="text" placeholder="Search NVDA, BABA, SP500... ⌘K" autocomplete="off" spellcheck="false" />
-          <button id="btnClearSearch" class="clear-btn hidden" title="Clear">×</button>
+          <input id="sidebarSearch" type="text" placeholder="Search NVDA, BABA, SP500... ⌘K" aria-label="Search markets" autocomplete="off" spellcheck="false" />
+          <button id="btnClearSearch" class="clear-btn hidden" title="Clear" aria-label="Clear search">×</button>
         </div>
 
         <div class="sidebar-tabs" id="sidebarCatTabs">
@@ -108,7 +108,7 @@
 
         <div class="sidebar-filter-row">
           <span id="sidebarCountMeta" class="muted-xs">0 assets</span>
-          <select id="sidebarSortSelect" class="mini-select" title="Sort markets">
+          <select id="sidebarSortSelect" class="mini-select" title="Sort markets" aria-label="Sort markets">
             <option value="volume">Sort: 24h Vol</option>
             <option value="change">Sort: 24h %</option>
             <option value="price">Sort: Price</option>
@@ -148,7 +148,7 @@
           </div>
 
           <div class="asset-metrics">
-            <div class="metric"><span class="metric-label">Oracle</span><span id="trOracle" class="metric-val">—</span></div>
+            <div class="metric"><span class="metric-label">Ref Price</span><span id="trOracle" class="metric-val">—</span></div>
             <div class="metric"><span class="metric-label">Mark</span><span id="trMark" class="metric-val">—</span></div>
             <div class="metric"><span class="metric-label">24h Vol</span><span id="trVol" class="metric-val">—</span></div>
             <div class="metric"><span class="metric-label">Open Int</span><span id="trOI" class="metric-val">—</span></div>
@@ -161,11 +161,11 @@
         <div id="alertPopover" class="popover-panel hidden" style="min-width:320px;max-width:360px;">
           <div class="popover-header">
             <span><strong>Price Alerts · <span id="alertPopTicker">NVDA</span></strong></span>
-            <button class="close-btn" data-close-pop="alertPopover">×</button>
+            <button class="close-btn" data-close-pop="alertPopover" aria-label="Close alerts">×</button>
           </div>
           <form id="alertForm" style="display:flex;gap:6px;margin-bottom:8px;">
-            <select id="alertDirection" class="mini-select"><option value="above">Crosses Above ▲</option><option value="below">Crosses Below ▼</option></select>
-            <input id="alertPriceInput" type="number" step="any" placeholder="Target $" required style="flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);" />
+            <select id="alertDirection" class="mini-select" aria-label="Alert direction"><option value="above">Crosses Above ▲</option><option value="below">Crosses Below ▼</option></select>
+            <input id="alertPriceInput" type="number" step="any" placeholder="Target $" aria-label="Alert target price" required style="flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);" />
             <button type="submit" class="btn btn-xs btn-accent">Add</button>
           </form>
           <div id="alertList" class="muted-xs">No alerts set for this asset.</div>
@@ -288,7 +288,7 @@
             </div>
           </div>
           <div id="compareActiveChips" class="compare-chips"></div>
-          <input id="compareSearchInput" type="text" placeholder="Add stock or index to compare (e.g. AAPL, BABA, SP500)..." style="width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:7px;padding:6px 9px;color:var(--text);font-size:12px;" />
+          <input id="compareSearchInput" type="text" placeholder="Add stock or index to compare (e.g. AAPL, BABA, SP500)..." aria-label="Search asset to compare" style="width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:7px;padding:6px 9px;color:var(--text);font-size:12px;" />
           <div id="compareResultsList" class="compare-results"></div>
         </div>
 
@@ -388,7 +388,7 @@
             </div>
 
             <div class="field-group">
-              <label>Order Type</label>
+              <span class="muted-xs" style="font-weight:600;">Order Type</span>
               <div class="segmented-3" id="orderTypeGroup">
                 <button type="button" class="seg3-btn active" data-otype="market">Market</button>
                 <button type="button" class="seg3-btn" data-otype="limit">Limit</button>
@@ -397,14 +397,14 @@
             </div>
 
             <div id="triggerPriceField" class="field-group hidden">
-              <label id="triggerPriceLabel">Limit Price ($)</label>
+              <label id="triggerPriceLabel" for="inputTriggerPrice">Limit Price ($)</label>
               <input id="inputTriggerPrice" type="number" step="any" placeholder="Target price" />
             </div>
 
             <div class="field-group">
               <div class="label-row">
-                <label>Size</label>
-                <select id="sizeUnitSelect" class="mini-select">
+                <label for="inputOrderSize">Size</label>
+                <select id="sizeUnitSelect" class="mini-select" aria-label="Order size unit">
                   <option value="margin">Collateral ($)</option>
                   <option value="notional">Order Value ($)</option>
                   <option value="qty">Shares</option>
@@ -421,7 +421,7 @@
 
             <div id="leverageField" class="field-group">
               <div class="label-row">
-                <label>Leverage</label>
+                <label for="inputLeverage">Leverage</label>
                 <strong id="levReadout" class="accent-text">2.0×</strong>
               </div>
               <input id="inputLeverage" type="range" min="1" max="5" step="0.5" value="2" />
@@ -430,18 +430,18 @@
 
             <div class="split-inputs">
               <div class="field-group">
-                <label>Stop-Loss <span class="muted-xs">(opt)</span></label>
+                <label for="inputSL">Stop-Loss <span class="muted-xs">(opt)</span></label>
                 <input id="inputSL" type="number" step="any" placeholder="Price" />
               </div>
               <div class="field-group">
-                <label>Take-Profit <span class="muted-xs">(opt)</span></label>
+                <label for="inputTP">Take-Profit <span class="muted-xs">(opt)</span></label>
                 <input id="inputTP" type="number" step="any" placeholder="Price" />
               </div>
             </div>
 
             <div id="rationaleField" class="field-group">
-              <label id="rationaleLabel">Trade Thesis / Rationale</label>
-              <textarea id="inputRationale" rows="2" placeholder="Why this trade? Catalyst + key risk..."></textarea>
+              <label id="rationaleLabel" for="inputRationale">Trade Thesis / Rationale</label>
+              <textarea id="inputRationale" rows="2" maxlength="400" placeholder="Why this trade? Catalyst + key risk..."></textarea>
             </div>
 
             <div class="margin-meter-wrap">
@@ -529,8 +529,8 @@
       <main id="stage-portfolio" class="stage hidden">
         <div class="stage-scroll">
           <div id="portfolioNoGame" class="empty-hero hidden">
-            <h2>Welcome to MarketArena</h2>
-            <p>Join an Investment Club competition or create your own 24/7 paper-trading challenge with custom cash, margin, and rules.</p>
+            <h2 id="portfolioNoGameTitle">Welcome to MarketArena</h2>
+            <p id="portfolioNoGameDesc">Join an Investment Club competition or create your own 24/7 paper-trading challenge with custom cash, margin, and rules.</p>
             <div class="hero-actions">
               <button id="btnHeroJoin" class="btn btn-primary">Join with Code</button>
               <button id="btnHeroCreate" class="btn btn-accent">+ Create Competition</button>
@@ -628,10 +628,10 @@
               </div>
             </div>
 
-            <!-- Open Perpetual Positions -->
+            <!-- Open Leveraged Positions -->
             <div class="card">
               <div class="card-header">
-                <h2>Open Tracked Perpetual Positions <span id="posCountChip" class="chip">0</span></h2>
+                <h2>Open Leveraged Positions <span id="posCountChip" class="chip">0</span></h2>
                 <span class="muted-xs">Click any ticker to open its chart · Auto SL/TP &amp; Margin Protection active 24/7</span>
               </div>
               <div class="table-wrap">
@@ -808,8 +808,8 @@
             </div>
             <div class="banner-actions">
               <form id="quickJoinForm" class="inline-join-form">
-                <input id="inputJoinCode" type="text" placeholder="Join Code (ARENA1)" maxlength="14" required />
-                <input id="inputJoinTeam" type="text" placeholder="Team (optional)" maxlength="32" />
+                <input id="inputJoinCode" type="text" placeholder="Join Code (ARENA1)" aria-label="Competition join code" maxlength="14" required />
+                <input id="inputJoinTeam" type="text" placeholder="Team (optional)" aria-label="Optional team name" maxlength="32" />
                 <button type="submit" class="btn btn-primary btn-sm">Join Game</button>
               </form>
               <button id="btnOpenCreateGame" class="btn btn-accent btn-sm">+ Create New Game</button>
@@ -887,7 +887,7 @@
             </div>
           </div>
 
-          <div id="hostKpiStrip" class="kpi-grid" style="grid-template-columns:repeat(4,1fr);"></div>
+          <div id="hostKpiStrip" class="kpi-grid kpi-grid-4"></div>
 
           <div class="card">
             <div class="card-header"><h2>Student Roster &amp; Risk Monitor</h2></div>
@@ -929,14 +929,15 @@
       <button class="mob-nav-btn" data-tab="insights"><span>🔍</span><span>Insights</span></button>
       <button class="mob-nav-btn" data-tab="tools"><span>🧮</span><span>Tools</span></button>
       <button class="mob-nav-btn" data-tab="games"><span>🏆</span><span>Games</span></button>
+      <button class="mob-nav-btn hidden" data-tab="host" id="mobHostBtn"><span>🎛️</span><span>Host</span></button>
     </nav>
   </div>
 
   <!-- ==================== MODALS ==================== -->
   <!-- Auth Modal -->
-  <div id="modalAuth" class="modal-backdrop hidden">
+  <div id="modalAuth" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Sign In to MarketArena">
     <div class="modal-card modal-sm">
-      <div class="modal-header"><h3>Sign In to MarketArena</h3><button class="close-btn" data-close="modalAuth">×</button></div>
+      <div class="modal-header"><h3>Sign In to MarketArena</h3><button class="close-btn" data-close="modalAuth" aria-label="Close">×</button></div>
       <div class="modal-tabs">
         <button id="authTabLogin" class="modal-tab active">Sign In</button>
         <button id="authTabRegister" class="modal-tab">Create Account</button>
@@ -946,19 +947,19 @@
         <div class="field-group"><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Password" /></div>
         <div id="loginError" class="form-error"></div>
         <button type="submit" class="btn btn-accent btn-block">Sign In</button>
-        <div class="demo-creds">
-          <span class="muted-xs">Quick local demo accounts:</span>
+        <div id="demoCredsBox" class="demo-creds hidden">
+          <span class="muted-xs">Local demo accounts (dev mode only):</span>
           <div class="demo-btn-row">
-            <button type="button" class="btn btn-xs btn-ghost" data-demo-user="teacher" data-demo-pass="arena2026">Host (teacher)</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-demo-user="alex_chen" data-demo-pass="demo1234">Student (alex_chen)</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-demo-user="teacher">Host (teacher)</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-demo-user="alex_chen">Student (alex_chen)</button>
           </div>
         </div>
       </form>
       <form id="registerForm" class="hidden">
         <div class="inline-alert"><strong>Student Privacy / 学生隐私提示:</strong> Use a classroom nickname only. Do <strong>not</strong> enter legal IDs, phone numbers, or emails.</div>
-        <div class="field-group"><label for="regDisplayName">Classroom Nickname</label><input id="regDisplayName" type="text" autocomplete="nickname" required placeholder="e.g. Jamie Z. or AlphaDesk" /></div>
+        <div class="field-group"><label for="regDisplayName">Classroom Nickname</label><input id="regDisplayName" type="text" autocomplete="off" required placeholder="e.g. Jamie Z. or AlphaDesk" /></div>
         <div class="field-group"><label for="regUsername">Username</label><input id="regUsername" type="text" autocomplete="username" required placeholder="e.g. jamie_z" /></div>
-        <div class="field-group"><label for="regPassword">Password (6+ chars)</label><input id="regPassword" type="password" autocomplete="new-password" required minlength="6" /></div>
+        <div class="field-group"><label for="regPassword">Password (6+ chars)</label><input id="regPassword" type="password" autocomplete="new-password" required minlength="6" maxlength="128" /></div>
         <div class="field-group"><label for="regRole">Role</label><select id="regRole"><option value="student">Student / Competitor</option><option value="host">Teacher / Club Advisor (Host)</option></select></div>
         <div id="regError" class="form-error"></div>
         <button type="submit" class="btn btn-accent btn-block">Create Account &amp; Enter</button>
@@ -1006,8 +1007,8 @@
               <select id="cgMaxLev">
                 <option value="1">1× — Cash Only (No Margin)</option>
                 <option value="2">2× — Standard Margin (Investopedia)</option>
-                <option value="3">3× — Moderate Perp Leverage</option>
-                <option value="5" selected>5× — Club Perp Challenge</option>
+                <option value="3">3× — Moderate Margin Leverage</option>
+                <option value="5" selected>5× — Club Margin Challenge</option>
                 <option value="10">10× — Advanced Leverage</option>
                 <option value="20">20× — Pro Max Leverage</option>
               </select>
@@ -1072,14 +1073,14 @@
   </div>
 
   <!-- Settings Modal -->
-  <div id="modalSettings" class="modal-backdrop hidden">
+  <div id="modalSettings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Connection and Data Settings">
     <div class="modal-card modal-sm">
-      <div class="modal-header"><h3>Connection &amp; Data Settings</h3><button class="close-btn" data-close="modalSettings">×</button></div>
-      <div class="field-group"><label>Active Mode</label><div id="settingsModeReadout" class="badge badge-active">Detecting…</div></div>
+      <div class="modal-header"><h3>Connection &amp; Data Settings</h3><button class="close-btn" data-close="modalSettings" aria-label="Close">×</button></div>
+      <div class="field-group"><span class="muted-xs" style="font-weight:600;">Active Mode</span><div id="settingsModeReadout" class="badge badge-active">Detecting…</div></div>
       <div class="field-group">
-        <label>Multiplayer Classroom Server URL <span class="muted-xs">(optional)</span></label>
-        <input id="settingsServerUrl" type="url" placeholder="e.g. https://marketarena-sg.fly.dev" />
-        <span class="muted-xs">Leave blank for local server or GitHub Pages Sandbox mode.</span>
+        <label for="settingsServerUrl">Multiplayer Classroom Server URL <span class="muted-xs">(optional)</span></label>
+        <input id="settingsServerUrl" type="url" placeholder="e.g. https://arena.yourdomain.com" />
+        <span class="muted-xs">Leave blank for default server or GitHub Pages Sandbox mode.</span>
       </div>
       <div class="modal-footer" style="justify-content:space-between;">
         <div style="display:flex;gap:6px;">
@@ -1132,15 +1133,13 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="config.js"></script>
-  <script src="vendor/marketfeed.js"></script>
-  <script src="vendor/chart.js"></script>
-  <script src="sandboxEngine.js"></script>
-  <script src="api.js"></script>
-  <script src="toolsPanel.js"></script>
-  <script src="insightsPanel.js"></script>
-  <script src="app.js"></script>
+  <script src="config.js" defer></script>
+  <script src="vendor/chart.js" defer></script>
+  <script src="api.js" defer></script>
+  <script src="toolsPanel.js" defer></script>
+  <script src="insightsPanel.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

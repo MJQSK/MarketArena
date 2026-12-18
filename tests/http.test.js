@@ -30,7 +30,20 @@ async function run() {
     assert.equal(health.ok, true);
     assert.equal(health.data.complianceMode, 'school_no_crypto');
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(health.headers.get('content-security-policy'), 'CSP header must be present');
+    assert.ok(health.headers.get('permissions-policy'), 'Permissions-Policy header must be present');
     console.log(`  PASS  Health & Security Headers (mode=${health.data.marketMode}, curatedSymbols=${health.data.marketCount})`);
+
+    // Security C2: Malformed Host header must not crash server
+    const weirdHostResp = await fetch(base + '/api/health', { headers: { Host: 'bad:host:name:99999' } });
+    assert.equal(weirdHostResp.status, 200, 'Malformed Host header must not crash server');
+
+    // Security H2: Banned crypto symbols rejected on /api/candles and /api/orderbook
+    const btcCandles = await req('GET', '/api/candles?symbol=BTC&interval=15m');
+    assert.equal(btcCandles.status, 404, 'Unvetted crypto symbol BTC must return 404 on /api/candles');
+    const btcBook = await req('GET', '/api/orderbook?symbol=BTC');
+    assert.equal(btcBook.status, 404, 'Unvetted crypto symbol BTC must return 404 on /api/orderbook');
+    console.log('  PASS  Security hardening (malformed Host resilience + 404 on unvetted crypto candles/book)');
 
     const mkts = await req('GET', '/api/markets');
     assert.ok(mkts.data.markets.length >= 20);
@@ -51,6 +64,14 @@ async function run() {
     // Check private game isolation
     const login = await req('POST', '/api/auth/login', { username: 'teacher', password: 'arena2026' });
     assert.equal(login.ok, true);
+
+    // Security M2: ?token= query-string auth must NOT be accepted; stream-ticket must work
+    const qsAuth = await req('GET', `/api/auth/me?token=${encodeURIComponent(login.data.token)}`);
+    assert.equal(qsAuth.status, 401, 'Query-string ?token= auth must be rejected with 401');
+    const ticketRes = await req('POST', '/api/stream-ticket', {}, login.data.token);
+    assert.equal(ticketRes.ok, true);
+    assert.ok(typeof ticketRes.data.ticket === 'string' && ticketRes.data.ticket.length >= 20, 'Stream ticket must be issued');
+    console.log('  PASS  Query-string token rejection & single-use SSE stream ticket');
     const privGame = await req('POST', '/api/games', {
       name: 'Private Class Cup',
       visibility: 'private',

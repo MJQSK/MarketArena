@@ -194,7 +194,9 @@ function runTests() {
       startAt: now - 1000,
       endAt: now + 86_400_000,
     }, relay);
-    engine.joinGame(db, studentA.id, { gameId: crossGame.id }, relay);
+    // Security C1: Private game join via gameId alone MUST be rejected without joinCode
+    assert.throws(() => engine.joinGame(db, studentA.id, { gameId: crossGame.id }, relay), /join code/i);
+    engine.joinGame(db, studentA.id, { joinCode: crossGame.joinCode }, relay);
 
     relay.setTestPrice('NVDA', 100);
     relay.setTestPrice('MSFT', 100);
@@ -226,9 +228,114 @@ function runTests() {
     const sharpe = engine.computeSharpeFromSnapshots(hourlySnaps);
     assert.ok(typeof sharpe === 'number' && sharpe > 0);
 
-    // Formula injection check (=FormulaAttack -> '=FormulaAttack)
+    // Formula injection check (=FormulaAttack -> '=FormulaAttack) + UTF-8 BOM + negative numbers preserved
     const standingsCsv = engine.exportGameCsv(db, game.id, relay);
+    assert.ok(standingsCsv.startsWith('\uFEFF'), 'CSV must include UTF-8 BOM for Excel Chinese/Unicode compatibility');
     assert.ok(standingsCsv.includes("'=FormulaAttack"), 'CSV must neutralize leading = formula injection');
+    assert.equal(engine.csvSafeCell(-12.5), '-12.5', 'Plain negative numbers must stay numeric in CSV');
+    assert.equal(engine.csvSafeCell('=SUM(A1:A2)'), "'=SUM(A1:A2)", 'Leading = must be neutralized');
+    assert.equal(engine.csvSafeCell('+cmd'), "'+cmd", 'Leading + non-numeric formula must be neutralized');
+    assert.equal(engine.csvSafeCell('-1+1'), "'-1+1", 'Leading - formula expression must be neutralized');
+  });
+
+  test('Audit Regressions: Isolated loss cap, Cross liq-before-SL, 1x spot safety, pending cash reserve, frozen ended games, leveraged ETFs', () => {
+    const now = Date.now();
+    // 1. Isolated gap loss cap: severe gap past 0 cannot drive cash_balance negative
+    const isoGame = engine.createGame(db, teacher.id, {
+      name: 'Iso Gap Cap Test', startingCash: 10000, marginEnabled: true, marginMode: 'isolated',
+      maxLeverage: 10, feeBps: 0, maxPositionPct: 100, allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentA.id, { joinCode: isoGame.joinCode }, relay);
+    relay.setTestPrice('NVDA', 100);
+    engine.placeOrder(db, studentA.id, isoGame.id, { ticker: 'NVDA', side: 'long', orderType: 'market', marginUsd: 10000, leverage: 10 }, relay);
+    // Extreme 50% flash crash -> isolated loss capped at allocated margin ($10,000), cash_balance >= 0
+    relay.setTestPrice('NVDA', 50);
+    const isoEvs = engine.evaluatePendingOrdersAndRisk(db, relay);
+    assert.ok(isoEvs.some((e) => e.type === 'liquidation' && e.gameId === isoGame.id));
+    const pIso = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(isoGame.id, studentA.id);
+    assert.ok(pIso.cash_balance >= 0, `Isolated liquidation must never produce negative cash (${pIso.cash_balance})`);
+
+    // 2. Cross-margin liquidation fires BEFORE stop-loss on severe gap + 1x spot long exempt
+    const xGame = engine.createGame(db, teacher.id, {
+      name: 'Cross Gap & 1x Test', startingCash: 10000, marginEnabled: true, marginMode: 'cross',
+      maxLeverage: 10, feeBps: 0, maxPositionPct: 100, allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentB.id, { joinCode: xGame.joinCode }, relay);
+    relay.setTestPrice('MSFT', 100);
+    engine.placeOrder(db, studentB.id, xGame.id, { ticker: 'MSFT', side: 'long', orderType: 'market', marginUsd: 10000, leverage: 10, stopLoss: 92 }, relay);
+    // Gap directly from 100 to 80 (past liquidation ~95 and SL 92): liquidation MUST fire instead of SL
+    relay.setTestPrice('MSFT', 80);
+    const xEvs = engine.evaluatePendingOrdersAndRisk(db, relay);
+    assert.ok(xEvs.some((e) => e.type === 'liquidation' && e.gameId === xGame.id), 'Cross liquidation must trigger before SL on deep gap');
+    assert.equal(xEvs.some((e) => e.type === 'stop_loss' && e.gameId === xGame.id), false);
+
+    // 3. 1x unleveraged cash-only long is never cross-liquidated even on huge drawdown
+    const cashGame = engine.createGame(db, teacher.id, {
+      name: 'Cash 1x Safe Test', startingCash: 10000, marginEnabled: false, marginMode: 'cross',
+      maxLeverage: 1, feeBps: 0, maxPositionPct: 100, allowShorting: false, allowedCategories: ['stock', 'index'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    assert.equal(cashGame.marginMode, 'isolated', 'marginEnabled=false must coerce marginMode to isolated');
+    engine.joinGame(db, studentA.id, { joinCode: cashGame.joinCode }, relay);
+    relay.setTestPrice('AAPL', 100);
+    // Exact full cash buy using marginUsd works cleanly (float floor guard)
+    engine.placeOrder(db, studentA.id, cashGame.id, { ticker: 'AAPL', side: 'long', orderType: 'market', marginUsd: 10000, leverage: 1 }, relay);
+    relay.setTestPrice('AAPL', 10);
+    const cashEvs = engine.evaluatePendingOrdersAndRisk(db, relay);
+    assert.equal(cashEvs.some((e) => e.type === 'liquidation' && e.gameId === cashGame.id), false, '1x spot long must never be liquidated');
+
+    // 4. Pending order cash reservation prevents double-spending cash across open limits
+    const pendGame = engine.createGame(db, teacher.id, {
+      name: 'Pending Reserve Test', startingCash: 10000, marginEnabled: false, maxLeverage: 1,
+      feeBps: 0, maxPositionPct: 100, allowLimitOrders: true, allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentA.id, { joinCode: pendGame.joinCode }, relay);
+    relay.setTestPrice('TSLA', 200);
+    engine.placeOrder(db, studentA.id, pendGame.id, { ticker: 'TSLA', side: 'long', orderType: 'limit', limitPrice: 180, marginUsd: 7000, leverage: 1 }, relay);
+    assert.throws(() => {
+      engine.placeOrder(db, studentA.id, pendGame.id, { ticker: 'TSLA', side: 'long', orderType: 'limit', limitPrice: 170, marginUsd: 5000, leverage: 1 }, relay);
+    }, /Insufficient cash/i);
+
+    // 5. Frozen ended competition preserves final equity even when market prices move afterward
+    const gPendRow = db.prepare('SELECT * FROM games WHERE id = ?').get(pendGame.id);
+    const pPendRow = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(pendGame.id, studentA.id);
+    // Cancel pending limit, buy TSLA at 200, then end game and move TSLA to 400
+    const openOrd = db.prepare("SELECT id FROM orders WHERE participant_id = ? AND status = 'open'").get(pPendRow.id);
+    engine.cancelOrder(db, studentA.id, pendGame.id, openOrd.id);
+    engine.placeOrder(db, studentA.id, pendGame.id, { ticker: 'TSLA', side: 'long', orderType: 'market', marginUsd: 5000, leverage: 1 }, relay);
+    relay.setTestPrice('TSLA', 220);
+    engine.freezeEndedGame(db, pendGame.id, relay);
+    relay.setTestPrice('TSLA', 400);
+    const lbFrozen = engine.getLeaderboard(db, pendGame.id, relay, { sortBy: 'return' });
+    assert.equal(Math.round(lbFrozen[0].equity), 10500, 'Ended competition standings must stay frozen at end-time equity');
+
+    // 6. Reset clears stale snapshots & funding logs and seeds a single fresh starting-cash baseline
+    engine.recordAllSnapshots(db, relay);
+    const pResetBefore = db.prepare('SELECT id FROM participants WHERE game_id = ? AND user_id = ?').get(isoGame.id, studentA.id);
+    engine.resetParticipantAccount(db, isoGame.id, pResetBefore.id, relay);
+    const snapsAfter = db.prepare('SELECT equity FROM equity_snapshots WHERE participant_id = ?').all(pResetBefore.id);
+    assert.equal(snapsAfter.length, 1, 'Resetting a participant must replace stale snapshots with a single fresh baseline');
+    assert.equal(snapsAfter[0].equity, 10000, 'Fresh reset snapshot must equal starting cash');
+
+    // 7. Entry fee included in win/loss accounting (flat exit with positive fee is NOT a win)
+    const feeGame = engine.createGame(db, teacher.id, {
+      name: 'Entry Fee Win Test', startingCash: 10000, marginEnabled: false, maxLeverage: 1,
+      feeBps: 50, maxPositionPct: 100, allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    engine.joinGame(db, studentA.id, { joinCode: feeGame.joinCode }, relay);
+    relay.setTestPrice('NVDA', 100);
+    engine.placeOrder(db, studentA.id, feeGame.id, { ticker: 'NVDA', side: 'long', orderType: 'market', marginUsd: 2000, leverage: 1 }, relay);
+    const posFee = db.prepare('SELECT id FROM positions WHERE game_id = ?').get(feeGame.id);
+    // Tiny +0.1% move is less than round-trip 1.0% fee -> net loss, so win_count must remain 0
+    relay.setTestPrice('NVDA', 100.1);
+    engine.closePosition(db, studentA.id, feeGame.id, posFee.id, 1, relay);
+    const pFeeAfter = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(feeGame.id, studentA.id);
+    assert.equal(pFeeAfter.win_count, 0, 'Net-losing trade after entry+exit fees must not increment win_count');
+    assert.equal(pFeeAfter.loss_count, 1, 'Net-losing trade after entry+exit fees must increment loss_count');
   });
 
   test('PIPL deletion: host can purge game & student can delete account cleanly', () => {

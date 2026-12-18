@@ -1,15 +1,31 @@
-/* MarketArena Unified API Client (Live Node Backend + Automatic GitHub Pages Sandbox Fallback) */
+/* MarketArena Unified API Client (Live Node Backend + Lazy GitHub Pages Sandbox Fallback) */
 (function (global) {
   const TOKEN_KEY = 'marketarena_token_v1';
   const SERVER_URL_KEY = 'marketarena_server_url_v1';
 
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) return resolve();
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
   class ArenaApi {
     constructor() {
       this.mode = 'detecting';
-      this.sandbox = new global.MASandboxEngine();
+      this.health = null;
+      this.sandbox = null;
       this.token = localStorage.getItem(TOKEN_KEY) || '';
       this.baseUrl = (localStorage.getItem(SERVER_URL_KEY) || global.MA_CONFIG?.API_BASE || '').replace(/\/+$/, '');
       this.sse = null;
+      this._sseHandlers = null;
+      this._sseReconnectTimer = null;
+      this.onUnauthorized = null;
     }
 
     setToken(tok) {
@@ -20,29 +36,48 @@
 
     setServerUrl(url) {
       const clean = String(url || '').trim().replace(/\/+$/, '');
+      if (clean && !/^https:\/\//i.test(clean) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clean)) {
+        throw new Error('Server URL must use https:// (or http://localhost for local testing).');
+      }
+      if (clean !== this.baseUrl) {
+        // Never carry a session token from one server to another
+        this.setToken('');
+      }
       if (clean) localStorage.setItem(SERVER_URL_KEY, clean);
       else localStorage.removeItem(SERVER_URL_KEY);
       this.baseUrl = clean;
+    }
+
+    async _ensureSandbox() {
+      if (this.sandbox) return this.sandbox;
+      if (!global.MASandboxEngine) {
+        await loadScriptOnce('sandboxEngine.js');
+      }
+      this.sandbox = new global.MASandboxEngine();
+      return this.sandbox;
     }
 
     async detectMode() {
       const healthUrl = `${this.baseUrl}/api/health`;
       try {
         const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 2500);
+        const t = setTimeout(() => ctrl.abort(), 3500);
         const resp = await fetch(healthUrl, { signal: ctrl.signal });
         clearTimeout(t);
         if (resp.ok) {
           const data = await resp.json();
           if (data && data.app === 'MarketArena') {
             this.mode = 'server';
+            this.health = data;
             return { mode: 'server', health: data };
           }
         }
       } catch (_) {}
       this.mode = 'sandbox';
-      await this.sandbox.refreshLiveMarkets();
-      return { mode: 'sandbox', health: { marketMode: this.sandbox.mode } };
+      const sb = await this._ensureSandbox();
+      await sb.refreshLiveMarkets();
+      this.health = { marketMode: sb.mode, demoMode: true };
+      return { mode: 'sandbox', health: this.health };
     }
 
     async _req(method, path, body = null) {
@@ -54,28 +89,61 @@
         body: body !== null ? JSON.stringify(body) : undefined,
       });
       const data = await resp.json().catch(() => ({}));
+      if (resp.status === 401 && this.token && !path.startsWith('/api/auth/')) {
+        this.setToken('');
+        try { this.onUnauthorized?.(); } catch (_) {}
+      }
       if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
       return data;
     }
 
-    connectStream(handlers) {
+    async connectStream(handlers) {
+      this._sseHandlers = handlers || this._sseHandlers || {};
       if (this.mode === 'sandbox') {
-        this.sandbox.onTickCb = (ev) => handlers.onMarket?.(ev);
+        if (this.sandbox) this.sandbox.onTickCb = (ev) => this._sseHandlers.onMarket?.(ev);
         return;
+      }
+      if (this._sseReconnectTimer) {
+        clearTimeout(this._sseReconnectTimer);
+        this._sseReconnectTimer = null;
       }
       if (this.sse) {
         try { this.sse.close(); } catch (_) {}
+        this.sse = null;
       }
-      const es = new EventSource(`${this.baseUrl}/api/stream`);
+      let streamUrl = `${this.baseUrl}/api/stream`;
+      if (this.token) {
+        try {
+          const tRes = await this._req('POST', '/api/stream-ticket');
+          if (tRes && tRes.ticket) streamUrl += `?ticket=${encodeURIComponent(tRes.ticket)}`;
+        } catch (_) {}
+      }
+      const es = new EventSource(streamUrl);
       this.sse = es;
+      let hadOpen = false;
+      es.onopen = () => {
+        const reconnected = hadOpen;
+        hadOpen = true;
+        this._sseHandlers.onStatus?.({ connected: true, reconnected });
+      };
+      es.onerror = () => {
+        this._sseHandlers.onStatus?.({ connected: false });
+        if (es.readyState === EventSource.CLOSED && this.sse === es) {
+          this.sse = null;
+          this._sseReconnectTimer = setTimeout(() => this.connectStream(), 4000);
+        }
+      };
       es.addEventListener('market', (e) => {
-        try { handlers.onMarket?.(JSON.parse(e.data)); } catch (_) {}
+        try { this._sseHandlers.onMarket?.(JSON.parse(e.data)); } catch (_) {}
       });
       es.addEventListener('trade', (e) => {
-        try { handlers.onTrade?.(JSON.parse(e.data)); } catch (_) {}
+        try { this._sseHandlers.onTrade?.(JSON.parse(e.data)); } catch (_) {}
       });
       es.addEventListener('engine', (e) => {
-        try { handlers.onEngine?.(JSON.parse(e.data)); } catch (_) {}
+        try { this._sseHandlers.onEngine?.(JSON.parse(e.data)); } catch (_) {}
+      });
+      es.addEventListener('funding', (e) => {
+        try { this._sseHandlers.onFunding?.(JSON.parse(e.data)); } catch (_) {}
       });
     }
 
@@ -89,12 +157,14 @@
     async register(payload) {
       const res = await this._req('POST', '/api/auth/register', payload);
       this.setToken(res.token);
+      this.connectStream();
       return res;
     }
 
     async login(payload) {
       const res = await this._req('POST', '/api/auth/login', payload);
       this.setToken(res.token);
+      this.connectStream();
       return res;
     }
 
@@ -103,6 +173,7 @@
         try { await this._req('POST', '/api/auth/logout'); } catch (_) {}
       }
       this.setToken('');
+      if (this.mode === 'server') this.connectStream();
     }
 
     async deleteMyAccount() {
@@ -123,20 +194,14 @@
       return this._req('GET', `/api/markets${q}`);
     }
 
-    async getCandles(symbol, interval = '15m') {
+    async getCandles(symbol, interval = '15m', bars = 240) {
       if (this.mode === 'sandbox') {
-        if (this.sandbox.mode === 'live' && global.HS?.fetchCandles) {
-          try {
-            const candles = await Promise.race([
-              global.HS.fetchCandles(symbol, interval, Date.now(), 200, true),
-              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3500)),
-            ]);
-            if (candles && candles.length > 0) return { symbol, interval, candles };
-          } catch (_) {}
-        }
-        return { symbol, interval, candles: this.sandbox.getSyntheticCandles(symbol, interval) };
+        return { symbol, interval, candles: this.sandbox.getSyntheticCandles(symbol, interval, bars) };
       }
-      return this._req('GET', `/api/candles?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`);
+      return this._req(
+        'GET',
+        `/api/candles?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&bars=${encodeURIComponent(bars)}`
+      );
     }
 
     async getOrderBook(symbol) {

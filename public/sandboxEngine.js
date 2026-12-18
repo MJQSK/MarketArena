@@ -54,7 +54,6 @@
     US500: { name: 'S&P 500 Index', cat: 'index', region: 'global' },
     USA500: { name: 'S&P 500 Index', cat: 'index', region: 'global' },
     USA100: { name: 'Nasdaq 100 Index', cat: 'index', region: 'global' },
-    XYZ100: { name: 'Nasdaq 100 Proxy', cat: 'index', region: 'global' },
     USTECH: { name: 'US Tech 100 Index', cat: 'index', region: 'global' },
     SMALL2000: { name: 'Russell 2000 Index', cat: 'index', region: 'global' },
     MAG7: { name: 'Magnificent 7 Index', cat: 'index', region: 'global' },
@@ -89,7 +88,8 @@
 
   function csvSafe(v) {
     let s = v === null || v === undefined ? '' : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    const isPlainNumber = /^-?\d+(\.\d+)?$/.test(s);
+    if (!isPlainNumber && (/^[\s]*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s))) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }
 
@@ -125,8 +125,10 @@
         { id: 'xyz:KR200', ticker: 'KR200', price: 764.65, prevDayPx: 758.2, dayNtlVlm: 8e6, funding: 0.000005, maxLeverage: 15 },
         { id: 'xyz:KWEB', ticker: 'KWEB', price: 32.15, prevDayPx: 31.4, dayNtlVlm: 11e6, funding: 0.000007, maxLeverage: 10 },
         { id: 'xyz:GOLD', ticker: 'GOLD', price: 2685.5, prevDayPx: 2668, dayNtlVlm: 48e6, funding: 0.000007, maxLeverage: 20 },
-        { id: 'xyz:OIL', ticker: 'OIL', price: 70.45, prevDayPx: 71.2, dayNtlVlm: 19e6, funding: 0.000004, maxLeverage: 15 },
+        { id: 'xyz:CL', ticker: 'CL', price: 70.45, prevDayPx: 71.2, dayNtlVlm: 19e6, funding: 0.000004, maxLeverage: 15 },
         { id: 'xyz:JPY', ticker: 'JPY', price: 151.4, prevDayPx: 152.1, dayNtlVlm: 12e6, funding: -0.000005, maxLeverage: 20 },
+        { id: 'vntl:OPENAI', ticker: 'OPENAI', price: 305.0, prevDayPx: 298.0, dayNtlVlm: 13e6, funding: 0.000015, maxLeverage: 5 },
+        { id: 'vntl:SPACEX', ticker: 'SPACEX', price: 225.0, prevDayPx: 221.5, dayNtlVlm: 11.5e6, funding: 0.000014, maxLeverage: 5 },
       ];
       for (const s of seed) {
         const meta = CURATED_ASSETS[s.ticker];
@@ -243,12 +245,12 @@
       return this.marketsById.get(sym) || this.primaryByTicker.get(String(sym || '').toUpperCase()) || null;
     }
 
-    getSyntheticCandles(symbolId, interval = '15m') {
+    getSyntheticCandles(symbolId, interval = '15m', bars = 160) {
       const m = this.getMarket(symbolId);
       const basePx = m ? m.price : 100;
-      const stepMap = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
+      const stepMap = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000, '1w': 604_800_000 };
       const step = stepMap[interval] || 900_000;
-      const count = 160;
+      const count = Math.min(365, Math.max(60, Number(bars) || 160));
       const end = Date.now();
       const start = end - count * step;
       const out = [];
@@ -522,12 +524,18 @@
         const fee = closeQty * px * feeRate;
         const dir = existing.side === 'short' ? -1 : 1;
         const netPnl = (px - existing.entryPrice) * closeQty * dir - fee;
-        a.cashBalance += releasedMargin + netPnl;
-        a.realizedPnl += netPnl;
+        let cashReturn = releasedMargin + netPnl;
+        let effectivePnl = netPnl;
+        if (existing.marginMode === 'isolated') {
+          cashReturn = Math.max(0, releasedMargin + netPnl);
+          effectivePnl = cashReturn - releasedMargin;
+        }
+        a.cashBalance = Math.max(0, a.cashBalance + cashReturn);
+        a.realizedPnl += effectivePnl;
         a.totalFeesPaid += fee;
         a.tradeCount += 1;
-        if (netPnl > 0) a.winCount += 1;
-        else if (netPnl < 0) a.lossCount += 1;
+        if (effectivePnl > 0.0001) a.winCount += 1;
+        else if (effectivePnl < -0.0001) a.lossCount += 1;
 
         if (remainQty <= 1e-9) a.positions.splice(existingIdx, 1);
         else {
@@ -557,7 +565,18 @@
         throw new Error(`Exceeds max single-position limit (${game.maxPositionPct}% of equity).`);
       }
 
-      a.cashBalance -= marginReq + fee;
+      if (stopLoss !== null && stopLoss !== undefined) {
+        if (!Number.isFinite(stopLoss) || stopLoss <= 0) throw new Error('Invalid Stop-Loss price.');
+        if (side === 'long' && stopLoss >= px) throw new Error('Stop-Loss for a Long must be below entry price.');
+        if (side === 'short' && stopLoss <= px) throw new Error('Stop-Loss for a Short must be above entry price.');
+      }
+      if (takeProfit !== null && takeProfit !== undefined) {
+        if (!Number.isFinite(takeProfit) || takeProfit <= 0) throw new Error('Invalid Take-Profit price.');
+        if (side === 'long' && takeProfit <= px) throw new Error('Take-Profit for a Long must be above entry price.');
+        if (side === 'short' && takeProfit >= px) throw new Error('Take-Profit for a Short must be below entry price.');
+      }
+
+      a.cashBalance = Math.max(0, a.cashBalance - (marginReq + fee));
       a.totalFeesPaid += fee;
       a.tradeCount += 1;
 
@@ -566,7 +585,8 @@
         existing.entryPrice = (existing.entryPrice * existing.qty + px * qty) / nq;
         existing.qty = nq;
         existing.allocatedMargin += marginReq;
-        existing.leverage = Math.max(1, (nq * existing.entryPrice) / existing.allocatedMargin);
+        const rawLev = (nq * existing.entryPrice) / existing.allocatedMargin;
+        existing.leverage = rawLev <= 1 + 1e-6 ? 1 : Math.min(game.maxLeverage, rawLev);
         if (stopLoss) existing.stopLoss = stopLoss;
         if (takeProfit) existing.takeProfit = takeProfit;
       } else {
@@ -599,7 +619,7 @@
       const rationale = String(payload.rationale || '').trim();
       if (game.rationaleMode === 'required' && rationale.length < 5) throw new Error('Trade rationale is required in this game.');
 
-      const lev = Math.min(game.marginEnabled ? game.maxLeverage : 1, Math.max(1, Number(payload.leverage) || 1));
+      const lev = Math.min(game.marginEnabled ? game.maxLeverage : 1, m.maxLeverage || 20, Math.max(1, Number(payload.leverage) || 1));
       const refPx = orderType === 'limit' ? Number(payload.limitPrice) : orderType === 'stop' ? Number(payload.stopPrice) : (m.markPx || m.price);
       if (!Number.isFinite(refPx) || refPx <= 0) throw new Error('Enter a valid price.');
 

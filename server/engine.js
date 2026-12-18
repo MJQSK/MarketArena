@@ -9,8 +9,11 @@ const VALID_CATEGORIES = ['stock', 'index', 'macro', 'preipo'];
 
 function csvSafeCell(v) {
   let s = v === null || v === undefined ? '' : String(v);
-  // Neutralize CSV formula injection (=, +, -, @, tab, CR)
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  // Preserve plain signed numbers (-12.50) as numeric in Excel while neutralizing formula injection
+  const isPlainNumber = /^-?\d+(\.\d+)?$/.test(s);
+  if (!isPlainNumber && (/^[\s]*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s))) {
+    s = `'${s}`;
+  }
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -76,6 +79,7 @@ function formatGame(row, extra = {}) {
     allowReset: Boolean(row.allow_reset),
     benchmarkSymbol: row.benchmark_symbol || 'SP500',
     benchmarkStartPx: row.benchmark_start_px,
+    benchmarkEndPx: row.benchmark_end_px ?? null,
     createdAt: row.created_at,
     ...extra,
   };
@@ -175,12 +179,30 @@ function computeAccountState(db, gameRow, participantRow, marketRelay) {
   const marginUsed = positions.reduce((s, p) => s + p.allocatedMargin, 0);
   const totalNotional = positions.reduce((s, p) => s + p.notional, 0);
   const totalUnrealizedPnl = positions.reduce((s, p) => s + p.netUnrealizedPnl, 0);
-  const totalMaintenanceMargin = positions.reduce((s, p) => s + p.maintenanceMargin, 0);
-  const equity = Math.max(0, cashBalance + marginUsed + totalUnrealizedPnl);
+  const hasRiskyPos = positions.some((p) => p.leverage > 1 || p.side === 'short');
+  const totalMaintenanceMargin = positions.reduce(
+    (s, p) => s + (p.leverage > 1 || p.side === 'short' || (game.marginMode === 'cross' && hasRiskyPos) ? p.maintenanceMargin : 0),
+    0
+  );
+  let equity = Math.max(0, cashBalance + marginUsed + totalUnrealizedPnl);
+  let displayCashBalance = cashBalance;
+  let displayUnrealizedPnl = totalUnrealizedPnl;
+
+  // Freeze final standings & account equity once a competition has ended
+  if (game.status === 'ended') {
+    const finalSnap = db
+      .prepare('SELECT equity, cash_balance, unrealized_pnl FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at DESC LIMIT 1')
+      .get(participantRow.id);
+    if (finalSnap) {
+      equity = Math.max(0, Number(finalSnap.equity));
+      displayCashBalance = Number(finalSnap.cash_balance);
+      displayUnrealizedPnl = Number(finalSnap.unrealized_pnl);
+    }
+  }
   const totalReturnDollar = equity - game.startingCash;
   const totalReturnPct = game.startingCash > 0 ? (totalReturnDollar / game.startingCash) * 100 : 0;
   const maxLev = game.marginEnabled ? game.maxLeverage : 1;
-  const buyingPower = Math.max(0, cashBalance * maxLev);
+  const buyingPower = Math.max(0, displayCashBalance * maxLev);
   const marginUsagePct = equity > 0 ? Math.min(100, (marginUsed / equity) * 100) : 0;
   const marginHealthPct =
     totalMaintenanceMargin > 0
@@ -212,12 +234,12 @@ function computeAccountState(db, gameRow, participantRow, marketRelay) {
     teamName: participantRow.team_name || '',
     equity,
     startingCash: game.startingCash,
-    cashBalance,
+    cashBalance: displayCashBalance,
     marginUsed,
     totalMaintenanceMargin,
     marginHealthPct,
     totalNotional,
-    totalUnrealizedPnl,
+    totalUnrealizedPnl: displayUnrealizedPnl,
     realizedPnl: Number(participantRow.realized_pnl || 0),
     totalFeesPaid: Number(participantRow.total_fees_paid || 0),
     totalFundingPaid: Number(participantRow.total_funding_paid || 0),
@@ -262,7 +284,7 @@ function createGame(db, creatorId, payload, marketRelay) {
   const marginEnabled = payload.marginEnabled !== false;
   const rawMaxLev = Number(payload.maxLeverage ?? (marginEnabled ? 5 : 1));
   const maxLeverage = marginEnabled ? Math.min(20, Math.max(1, rawMaxLev || 2)) : 1;
-  const marginMode = payload.marginMode === 'cross' ? 'cross' : 'isolated';
+  const marginMode = marginEnabled && payload.marginMode === 'cross' ? 'cross' : 'isolated';
   const allowShorting = payload.allowShorting !== false;
   const allowLimitOrders = payload.allowLimitOrders !== false;
   const feeBps = Math.min(100, Math.max(0, Number(payload.feeBps ?? 5)));
@@ -281,27 +303,29 @@ function createGame(db, creatorId, payload, marketRelay) {
   const benchmarkStartPx = marketRelay ? marketRelay.getBenchmarkPrice(benchmarkSymbol) : null;
 
   const id = uid('gam');
-  db.prepare(
-    `INSERT INTO games (
-      id, name, description, join_code, visibility, creator_id, status,
-      start_at, end_at, starting_cash, margin_enabled, margin_mode, max_leverage,
-      maintenance_margin_rate, allow_shorting, allow_limit_orders, fee_bps,
-      funding_enabled, max_position_pct, allowed_categories, rationale_mode,
-      portfolio_visibility, allow_reset, benchmark_symbol, benchmark_start_px, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, 0.05, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id, name, description, joinCode, visibility, creatorId,
-    startAt, endAt, startingCash, marginEnabled ? 1 : 0, marginMode, maxLeverage,
-    allowShorting ? 1 : 0, allowLimitOrders ? 1 : 0, feeBps,
-    fundingEnabled ? 1 : 0, maxPositionPct, JSON.stringify(allowedCategories), rationaleMode,
-    portfolioVisibility, allowReset ? 1 : 0, benchmarkSymbol, benchmarkStartPx, now
-  );
+  return withTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO games (
+        id, name, description, join_code, visibility, creator_id, status,
+        start_at, end_at, starting_cash, margin_enabled, margin_mode, max_leverage,
+        maintenance_margin_rate, allow_shorting, allow_limit_orders, fee_bps,
+        funding_enabled, max_position_pct, allowed_categories, rationale_mode,
+        portfolio_visibility, allow_reset, benchmark_symbol, benchmark_start_px, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, 0.05, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id, name, description, joinCode, visibility, creatorId,
+      startAt, endAt, startingCash, marginEnabled ? 1 : 0, marginMode, maxLeverage,
+      allowShorting ? 1 : 0, allowLimitOrders ? 1 : 0, feeBps,
+      fundingEnabled ? 1 : 0, maxPositionPct, JSON.stringify(allowedCategories), rationaleMode,
+      portfolioVisibility, allowReset ? 1 : 0, benchmarkSymbol, benchmarkStartPx, now
+    );
 
-  if (payload.joinAsPlayer !== false) {
-    joinGame(db, creatorId, { gameId: id, teamName: payload.teamName || '' }, marketRelay);
-  }
+    if (payload.joinAsPlayer !== false) {
+      joinGame(db, creatorId, { gameId: id, teamName: payload.teamName || '', internalCreatorJoin: true }, marketRelay);
+    }
 
-  return formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(id));
+    return formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(id));
+  });
 }
 
 function deleteGame(db, gameId) {
@@ -309,10 +333,11 @@ function deleteGame(db, gameId) {
   return { ok: true };
 }
 
-function joinGame(db, userId, { gameId = null, joinCode = null, teamName = '' }, marketRelay) {
+function joinGame(db, userId, { gameId = null, joinCode = null, teamName = '', internalCreatorJoin = false }, marketRelay) {
+  const cleanCode = String(joinCode || '').trim().toUpperCase();
   const gameRow = gameId
     ? db.prepare('SELECT * FROM games WHERE id = ?').get(gameId)
-    : db.prepare('SELECT * FROM games WHERE join_code = ?').get(String(joinCode || '').trim().toUpperCase());
+    : db.prepare('SELECT * FROM games WHERE join_code = ?').get(cleanCode);
   if (!gameRow) throw new Error('Game not found. Check the join code and try again.');
 
   const game = formatGame(gameRow);
@@ -320,29 +345,36 @@ function joinGame(db, userId, { gameId = null, joinCode = null, teamName = '' },
   if (existing) {
     return { game, participant: existing, alreadyJoined: true };
   }
+  if (game.visibility === 'private' && !internalCreatorJoin) {
+    if (!cleanCode || cleanCode !== String(gameRow.join_code || '').toUpperCase()) {
+      throw new Error('This is a private competition. Enter the valid join code to join.');
+    }
+  }
   if (game.status === 'ended') {
     throw new Error('This competition has already ended and is closed to new participants.');
   }
 
-  const pid = uid('prt');
-  const now = Date.now();
-  db.prepare(
-    `INSERT INTO participants (
-      id, game_id, user_id, team_name, cash_balance, peak_equity, joined_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(pid, game.id, userId, String(teamName || '').trim().slice(0, 40), game.startingCash, game.startingCash, now);
+  return withTransaction(db, () => {
+    const pid = uid('prt');
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO participants (
+        id, game_id, user_id, team_name, cash_balance, peak_equity, joined_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(pid, game.id, userId, String(teamName || '').trim().slice(0, 40), game.startingCash, game.startingCash, now);
 
-  const benchPx = marketRelay ? marketRelay.getBenchmarkPrice(game.benchmarkSymbol) : null;
-  db.prepare(
-    `INSERT INTO equity_snapshots (participant_id, game_id, equity, cash_balance, unrealized_pnl, benchmark_px, recorded_at)
-     VALUES (?, ?, ?, ?, 0, ?, ?)`
-  ).run(pid, game.id, game.startingCash, game.startingCash, benchPx, now);
+    const benchPx = marketRelay ? marketRelay.getBenchmarkPrice(game.benchmarkSymbol) : null;
+    db.prepare(
+      `INSERT INTO equity_snapshots (participant_id, game_id, equity, cash_balance, unrealized_pnl, benchmark_px, recorded_at)
+       VALUES (?, ?, ?, ?, 0, ?, ?)`
+    ).run(pid, game.id, game.startingCash, game.startingCash, benchPx, now);
 
-  return {
-    game,
-    participant: db.prepare('SELECT * FROM participants WHERE id = ?').get(pid),
-    alreadyJoined: false,
-  };
+    return {
+      game,
+      participant: db.prepare('SELECT * FROM participants WHERE id = ?').get(pid),
+      alreadyJoined: false,
+    };
+  });
 }
 
 function recordSnapshot(db, gameRow, participantRow, marketRelay, ts = Date.now()) {
@@ -393,35 +425,52 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
   const tradesCreated = [];
 
   if (existing && existing.side !== side) {
-    const closeQty = Math.min(existing.qty, qty);
-    const remainOpenQty = existing.qty - closeQty;
+    let closeQty = Math.min(existing.qty, qty);
+    if (existing.qty - closeQty <= 1e-9) closeQty = existing.qty;
+    const remainOpenQty = Math.max(0, existing.qty - closeQty);
     const leftoverNewQty = reduceOnly ? 0 : Math.max(0, qty - closeQty);
 
     const closeRatio = closeQty / existing.qty;
     const releasedMargin = existing.allocated_margin * closeRatio;
     const releasedFunding = (existing.accumulated_funding || 0) * closeRatio;
+    const releasedEntryFee = Number(existing.entry_fee || 0) * closeRatio;
     const closeNotional = closeQty * fillPrice;
     const closeFee = closeNotional * feeRate;
     const dir = existing.side === 'short' ? -1 : 1;
     const grossPnl = (fillPrice - existing.entry_price) * closeQty * dir;
     const netPnl = grossPnl - releasedFunding - closeFee;
 
-    cash += releasedMargin + netPnl;
-    realizedPnlTotal += netPnl;
+    // Enforce isolated-margin loss cap and non-negative cash balance
+    let cashReturn = releasedMargin + netPnl;
+    let effectiveNetPnl = netPnl;
+    if (existing.margin_mode === 'isolated') {
+      cashReturn = Math.max(0, releasedMargin + netPnl);
+      effectiveNetPnl = cashReturn - releasedMargin;
+    }
+    const prevCash = cash;
+    cash = Math.max(0, cash + cashReturn);
+    if (existing.margin_mode !== 'isolated' && prevCash + cashReturn < 0) {
+      effectiveNetPnl = -prevCash - releasedMargin;
+    }
+
+    realizedPnlTotal += effectiveNetPnl;
     feesTotal += closeFee;
     tradeCount += 1;
-    if (netPnl > 0.0001) winCount += 1;
-    else if (netPnl < -0.0001) lossCount += 1;
+    // Account for opening fee in win/loss classification so net-losing round-trips are never wins
+    const economicPnl = effectiveNetPnl - releasedEntryFee;
+    if (economicPnl > 0.0001) winCount += 1;
+    else if (economicPnl < -0.0001) lossCount += 1;
 
     if (remainOpenQty <= 1e-9) {
       db.prepare('DELETE FROM positions WHERE id = ?').run(existing.id);
     } else {
       db.prepare(
-        'UPDATE positions SET qty = ?, allocated_margin = ?, accumulated_funding = ?, updated_at = ? WHERE id = ?'
+        'UPDATE positions SET qty = ?, allocated_margin = ?, accumulated_funding = ?, entry_fee = ?, updated_at = ? WHERE id = ?'
       ).run(
         remainOpenQty,
         existing.allocated_margin - releasedMargin,
         (existing.accumulated_funding || 0) - releasedFunding,
+        Math.max(0, Number(existing.entry_fee || 0) - releasedEntryFee),
         now,
         existing.id
       );
@@ -434,9 +483,9 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       trId, participantRow.id, game.id, params.orderId || null, market.id, market.ticker,
-      actionLabel, side, closeQty, fillPrice, closeNotional, existing.leverage, closeFee, netPnl, rationale, now
+      actionLabel, side, closeQty, fillPrice, closeNotional, existing.leverage, closeFee, effectiveNetPnl, rationale, now
     );
-    tradesCreated.push({ id: trId, action: actionLabel, qty: closeQty, price: fillPrice, realizedPnl: netPnl, fee: closeFee });
+    tradesCreated.push({ id: trId, action: actionLabel, qty: closeQty, price: fillPrice, realizedPnl: effectiveNetPnl, fee: closeFee });
 
     db.prepare(
       'UPDATE participants SET cash_balance = ?, realized_pnl = ?, total_fees_paid = ?, trade_count = ?, win_count = ?, loss_count = ? WHERE id = ?'
@@ -474,15 +523,26 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
   const openFee = openNotional * feeRate;
   const requiredMargin = openNotional / requestedLev;
 
-  if (requiredMargin + openFee > cash + 1e-6) {
+  if (acctBefore.equity <= 0) {
+    throw new Error('Account equity is depleted. Close losing positions before opening new trades.');
+  }
+  if (game.marginMode === 'cross' && acctBefore.totalMaintenanceMargin > 0 && acctBefore.equity <= acctBefore.totalMaintenanceMargin) {
+    throw new Error('Account is at or below cross-margin maintenance requirement.');
+  }
+  const availableCashForOpen =
+    game.marginMode === 'cross'
+      ? Math.min(cash, Math.max(0, acctBefore.equity - acctBefore.marginUsed))
+      : cash;
+
+  if (requiredMargin + openFee > availableCashForOpen + 1e-6) {
     throw new Error(
-      `Insufficient available cash. Needs $${(requiredMargin + openFee).toFixed(2)} (margin + fee), available $${cash.toFixed(2)}.`
+      `Insufficient available cash. Needs $${(requiredMargin + openFee).toFixed(2)} (margin + fee), available $${availableCashForOpen.toFixed(2)}.`
     );
   }
 
   const resultingMargin = (existing ? existing.allocated_margin : 0) + requiredMargin;
   const maxAllowedMargin = acctBefore.equity * (game.maxPositionPct / 100);
-  if (acctBefore.equity > 0 && resultingMargin > maxAllowedMargin + 0.01) {
+  if (resultingMargin > maxAllowedMargin + 0.01) {
     throw new Error(
       `Position exceeds this game's max single-position limit (${game.maxPositionPct}% of equity = $${maxAllowedMargin.toFixed(2)} max collateral).`
     );
@@ -499,7 +559,7 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
     if (side === 'short' && takeProfit >= fillPrice) throw new Error('For a Short position, Take-Profit must be below entry price.');
   }
 
-  cash -= requiredMargin + openFee;
+  cash = Math.max(0, cash - (requiredMargin + openFee));
   feesTotal += openFee;
   tradeCount += 1;
 
@@ -507,26 +567,28 @@ function _executeMarketFillInner(db, gameRow, participantRow, market, params, ma
     const newQty = existing.qty + qty;
     const newEntry = (existing.entry_price * existing.qty + fillPrice * qty) / newQty;
     const newMargin = existing.allocated_margin + requiredMargin;
-    const newLev = Math.max(1, (newQty * newEntry) / newMargin);
+    const rawLev = (newQty * newEntry) / newMargin;
+    const newLev = rawLev <= 1 + 1e-6 ? 1 : Math.min(maxAllowedLev, rawLev);
     db.prepare(
       `UPDATE positions
        SET qty = ?, entry_price = ?, leverage = ?, allocated_margin = ?,
+           entry_fee = entry_fee + ?,
            stop_loss = COALESCE(?, stop_loss), take_profit = COALESCE(?, take_profit),
            rationale = CASE WHEN ? != '' THEN ? ELSE rationale END,
            updated_at = ?
        WHERE id = ?`
-    ).run(newQty, newEntry, newLev, newMargin, stopLoss, takeProfit, rationale, rationale, now, existing.id);
+    ).run(newQty, newEntry, newLev, newMargin, openFee, stopLoss, takeProfit, rationale, rationale, now, existing.id);
   } else {
     db.prepare(
       `INSERT INTO positions (
         id, participant_id, game_id, symbol_id, ticker, company_name, category,
         side, qty, entry_price, leverage, margin_mode, allocated_margin,
-        stop_loss, take_profit, accumulated_funding, rationale, opened_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+        stop_loss, take_profit, accumulated_funding, entry_fee, rationale, opened_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
     ).run(
       uid('pos'), participantRow.id, game.id, market.id, market.ticker, market.companyName || market.ticker,
       market.category || 'stock', side, qty, fillPrice, requestedLev, game.marginMode,
-      requiredMargin, stopLoss, takeProfit, rationale, now, now
+      requiredMargin, stopLoss, takeProfit, openFee, rationale, now, now
     );
   }
 
@@ -581,6 +643,21 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
   }
 
   const side = payload.side === 'short' || payload.side === 'sell' ? 'short' : 'long';
+  const existingPos = db
+    .prepare('SELECT * FROM positions WHERE participant_id = ? AND symbol_id = ?')
+    .get(participantRow.id, market.id);
+  const isOppositePos = Boolean(existingPos && existingPos.side !== side);
+
+  if (market.tradable === false && !isOppositePos) {
+    throw new Error(`${market.ticker} has insufficient live liquidity right now for new entries.`);
+  }
+  if (!isOppositePos && market.leveragedEtf && !game.marginEnabled) {
+    throw new Error(`${market.ticker} is a leveraged ETF and is disabled in Cash Only (1×) competitions.`);
+  }
+  if (!isOppositePos && market.inverseEtf && !game.allowShorting) {
+    throw new Error(`${market.ticker} is an inverse/short ETF and is disabled when short selling is off.`);
+  }
+
   const orderType = ['market', 'limit', 'stop'].includes(payload.orderType) ? payload.orderType : 'market';
   if (orderType !== 'market' && !game.allowLimitOrders) {
     throw new Error('Limit and Stop orders are disabled in this game.');
@@ -605,16 +682,17 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
   const leverage = Math.min(maxLev, Math.max(1, Number(payload.leverage) || 1));
 
   let qty = Number(payload.qty);
+  let derivedFromUsd = false;
   if (!Number.isFinite(qty) || qty <= 0) {
     const notionalUsd = Number(payload.notionalUsd);
     const marginUsd = Number(payload.marginUsd);
-    if (Number.isFinite(notionalUsd) && notionalUsd > 0) qty = notionalUsd / refPrice;
-    else if (Number.isFinite(marginUsd) && marginUsd > 0) qty = (marginUsd * leverage) / refPrice;
+    if (Number.isFinite(notionalUsd) && notionalUsd > 0) { qty = notionalUsd / refPrice; derivedFromUsd = true; }
+    else if (Number.isFinite(marginUsd) && marginUsd > 0) { qty = (marginUsd * leverage) / refPrice; derivedFromUsd = true; }
   }
+  qty = derivedFromUsd ? Math.floor(qty * 1e6) / 1e6 : Number(qty.toFixed(6));
   if (!Number.isFinite(qty) || qty <= 0) {
     throw new Error('Enter a valid order size (shares or USD amount).');
   }
-  qty = Number(qty.toFixed(6));
 
   const stopLoss = payload.stopLoss != null && payload.stopLoss !== '' ? Number(payload.stopLoss) : null;
   const takeProfit = payload.takeProfit != null && payload.takeProfit !== '' ? Number(payload.takeProfit) : null;
@@ -639,26 +717,58 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     return { status: 'filled', ...fill };
   }
 
-  // Pre-validate pending Limit / Stop order so impossible orders fail loudly up front
-  const existing = db
-    .prepare('SELECT * FROM positions WHERE participant_id = ? AND symbol_id = ?')
-    .get(participantRow.id, market.id);
-  const isReducing = Boolean(existing && existing.side !== side);
+  // Pre-validate pending Limit / Stop order (open cap, reduceOnly, flips, SL/TP, and reserved cash/position cap)
+  const openOrdersList = db
+    .prepare("SELECT * FROM orders WHERE participant_id = ? AND status = 'open'")
+    .all(participantRow.id);
+  if (openOrdersList.length >= 50) {
+    throw new Error('Maximum of 50 open pending orders per competition reached. Cancel an existing order first.');
+  }
 
-  if (!isReducing) {
+  const reduceOnlyFlag = Boolean(payload.reduceOnly);
+  if (reduceOnlyFlag && !isOppositePos) {
+    throw new Error('Reduce-only order requires an existing opposite-side position.');
+  }
+
+  const netNewQty = isOppositePos ? (reduceOnlyFlag ? 0 : Math.max(0, qty - existingPos.qty)) : qty;
+  if (netNewQty > 1e-9) {
     if (side === 'short' && !game.allowShorting) {
       throw new Error('Short selling is disabled in this game.');
     }
+    if (stopLoss !== null) {
+      if (!Number.isFinite(stopLoss) || stopLoss <= 0) throw new Error('Invalid Stop-Loss price.');
+      if (side === 'long' && stopLoss >= refPrice) throw new Error('For a Long order, Stop-Loss must be below the target price.');
+      if (side === 'short' && stopLoss <= refPrice) throw new Error('For a Short order, Stop-Loss must be above the target price.');
+    }
+    if (takeProfit !== null) {
+      if (!Number.isFinite(takeProfit) || takeProfit <= 0) throw new Error('Invalid Take-Profit price.');
+      if (side === 'long' && takeProfit <= refPrice) throw new Error('For a Long order, Take-Profit must be above the target price.');
+      if (side === 'short' && takeProfit >= refPrice) throw new Error('For a Short order, Take-Profit must be below the target price.');
+    }
+
     const acct = computeAccountState(db, gameRow, participantRow, marketRelay);
-    const estNotional = qty * refPrice;
+    const feeRate = (game.feeBps || 0) / 10_000;
+    let reservedCash = 0;
+    let reservedSameSymMargin = 0;
+    for (const oo of openOrdersList) {
+      if (oo.reduce_only) continue;
+      const oPx = Number(oo.limit_price || oo.stop_price || 0);
+      const oNotional = Number(oo.qty) * oPx;
+      const oMargin = oNotional / Math.max(1, Number(oo.leverage) || 1);
+      reservedCash += oMargin + oNotional * feeRate;
+      if (oo.symbol_id === market.id && oo.side === side) reservedSameSymMargin += oMargin;
+    }
+
+    const estNotional = netNewQty * refPrice;
     const estMargin = estNotional / leverage;
-    const estFee = estNotional * ((game.feeBps || 0) / 10_000);
-    if (estMargin + estFee > acct.cashBalance + 1e-6) {
-      throw new Error(`Insufficient cash for this ${orderType} order. Est. margin + fee is $${(estMargin + estFee).toFixed(2)}, available $${acct.cashBalance.toFixed(2)}.`);
+    const estFee = estNotional * feeRate;
+    const freeCashAfterReserves = Math.max(0, acct.cashBalance - reservedCash);
+    if (estMargin + estFee > freeCashAfterReserves + 1e-6) {
+      throw new Error(`Insufficient cash after existing open orders. Needs $${(estMargin + estFee).toFixed(2)}, free available $${freeCashAfterReserves.toFixed(2)}.`);
     }
     const maxCol = acct.equity * (game.maxPositionPct / 100);
-    const projectedCol = (existing && existing.side === side ? existing.allocated_margin : 0) + estMargin;
-    if (acct.equity > 0 && projectedCol > maxCol + 0.01) {
+    const projectedCol = (existingPos && existingPos.side === side ? existingPos.allocated_margin : 0) + reservedSameSymMargin + estMargin;
+    if (acct.equity <= 0 || projectedCol > maxCol + 0.01) {
       throw new Error(`Order exceeds this game's max single-position limit (${game.maxPositionPct}% of equity).`);
     }
   }
@@ -675,15 +785,20 @@ function placeOrder(db, userId, gameId, payload, marketRelay) {
     orderId, participantRow.id, game.id, market.id, market.ticker, side, orderType, qty,
     orderType === 'limit' ? refPrice : null,
     orderType === 'stop' ? refPrice : null,
-    leverage, stopLoss, takeProfit, payload.reduceOnly ? 1 : 0, rationale, now, now
+    leverage, stopLoss, takeProfit, reduceOnlyFlag ? 1 : 0, rationale, now, now
   );
 
-  evaluatePendingOrdersAndRisk(db, marketRelay, now);
+  evaluatePendingOrdersAndRisk(db, marketRelay, now, game.id);
   const latestOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
   return { status: latestOrder.status, order: latestOrder };
 }
 
 function updatePositionRisk(db, userId, gameId, positionId, { stopLoss, takeProfit }, marketRelay) {
+  const gameRow = db.prepare('SELECT * FROM games WHERE id = ?').get(gameId);
+  if (!gameRow) throw new Error('Game not found.');
+  const game = formatGame(gameRow);
+  if (game.status !== 'active') throw new Error(`Cannot edit SL/TP while game is ${game.status}.`);
+
   const participant = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(gameId, userId);
   if (!participant) throw new Error('Participant not found.');
   const pos = db.prepare('SELECT * FROM positions WHERE id = ? AND participant_id = ?').get(positionId, participant.id);
@@ -691,8 +806,8 @@ function updatePositionRisk(db, userId, gameId, positionId, { stopLoss, takeProf
 
   const m = marketRelay.getMarket(pos.symbol_id) || marketRelay.getMarket(pos.ticker);
   const px = m ? m.markPx || m.price : pos.entry_price;
-  const sl = stopLoss === '' || stopLoss === null || stopLoss === undefined ? null : Number(stopLoss);
-  const tp = takeProfit === '' || takeProfit === null || takeProfit === undefined ? null : Number(takeProfit);
+  const sl = stopLoss === undefined ? pos.stop_loss : (stopLoss === '' || stopLoss === null ? null : Number(stopLoss));
+  const tp = takeProfit === undefined ? pos.take_profit : (takeProfit === '' || takeProfit === null ? null : Number(takeProfit));
 
   if (sl !== null) {
     if (!Number.isFinite(sl) || sl <= 0) throw new Error('Invalid Stop-Loss price.');
@@ -723,8 +838,13 @@ function closePosition(db, userId, gameId, positionId, ratio = 1, marketRelay) {
   const m = marketRelay.getMarket(pos.symbol_id) || marketRelay.getMarket(pos.ticker);
   if (!m) throw new Error('Live price unavailable for this asset.');
 
-  const frac = Math.min(1, Math.max(0.01, Number(ratio) || 1));
+  const rawRatio = ratio === undefined || ratio === null ? 1 : Number(ratio);
+  if (!Number.isFinite(rawRatio) || rawRatio <= 0) {
+    throw new Error('Close ratio must be greater than zero.');
+  }
+  const frac = Math.min(1, Math.max(0.01, rawRatio));
   const closeQty = frac >= 0.999 ? pos.qty : Number((pos.qty * frac).toFixed(6));
+  if (closeQty <= 0) throw new Error('Close quantity is too small.');
   const oppSide = pos.side === 'long' ? 'short' : 'long';
 
   return executeMarketFill(
@@ -738,6 +858,11 @@ function closePosition(db, userId, gameId, positionId, ratio = 1, marketRelay) {
 }
 
 function cancelOrder(db, userId, gameId, orderId) {
+  const gameRow = db.prepare('SELECT * FROM games WHERE id = ?').get(gameId);
+  if (!gameRow) throw new Error('Game not found.');
+  const game = formatGame(gameRow);
+  if (game.status !== 'active') throw new Error(`Cannot cancel order while game is ${game.status}.`);
+
   const participant = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(gameId, userId);
   if (!participant) throw new Error('Participant not found.');
   const ord = db.prepare('SELECT * FROM orders WHERE id = ? AND participant_id = ?').get(orderId, participant.id);
@@ -756,6 +881,8 @@ function resetParticipantAccount(db, gameId, participantId, marketRelay) {
 
     const now = Date.now();
     db.prepare('DELETE FROM positions WHERE participant_id = ?').run(participantId);
+    db.prepare('DELETE FROM equity_snapshots WHERE participant_id = ?').run(participantId);
+    db.prepare('DELETE FROM funding_logs WHERE participant_id = ?').run(participantId);
     db.prepare("UPDATE orders SET status = 'canceled', updated_at = ? WHERE participant_id = ? AND status = 'open'").run(now, participantId);
     db.prepare(
       `UPDATE participants
@@ -771,6 +898,27 @@ function resetParticipantAccount(db, gameId, participantId, marketRelay) {
        VALUES (?, ?, ?, ?, 0, ?, ?)`
     ).run(participantId, gameId, gameRow.starting_cash, gameRow.starting_cash, benchPx, now);
     return { ok: true };
+  });
+}
+
+function freezeEndedGame(db, gameRowOrId, marketRelay, now = Date.now()) {
+  const gameRow = typeof gameRowOrId === 'string'
+    ? db.prepare('SELECT * FROM games WHERE id = ?').get(gameRowOrId)
+    : gameRowOrId;
+  if (!gameRow) throw new Error('Game not found.');
+  return withTransaction(db, () => {
+    const benchEndPx = marketRelay ? marketRelay.getBenchmarkPrice(gameRow.benchmark_symbol || 'SP500') : null;
+    // Record final live snapshots BEFORE flipping status to 'ended' so computeAccountState uses live marks
+    const allParts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
+    for (const p of allParts) {
+      recordSnapshot(db, gameRow, p, marketRelay, now);
+    }
+    db.prepare("UPDATE games SET status = 'ended', benchmark_end_px = COALESCE(benchmark_end_px, ?) WHERE id = ?").run(
+      benchEndPx,
+      gameRow.id
+    );
+    db.prepare("UPDATE orders SET status = 'expired', updated_at = ? WHERE game_id = ? AND status = 'open'").run(now, gameRow.id);
+    return formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(gameRow.id));
   });
 }
 
@@ -797,13 +945,15 @@ function liquidatePosition(db, gameRow, participantRow, pos, fillPrice, marketRe
     }
 
     const nextCash = Math.max(0, Number(freshPart.cash_balance) + cashDelta);
+    const winDelta = recordedPnl > 0.0001 ? 1 : 0;
+    const lossDelta = recordedPnl <= 0.0001 ? 1 : 0;
     db.prepare('DELETE FROM positions WHERE id = ?').run(freshPos.id);
     db.prepare(
       `UPDATE participants
        SET cash_balance = ?, realized_pnl = realized_pnl + ?, trade_count = trade_count + 1,
-           loss_count = loss_count + 1, liquidation_count = liquidation_count + 1
+           win_count = win_count + ?, loss_count = loss_count + ?, liquidation_count = liquidation_count + 1
        WHERE id = ?`
-    ).run(nextCash, recordedPnl, freshPart.id);
+    ).run(nextCash, recordedPnl, winDelta, lossDelta, freshPart.id);
 
     db.prepare(
       `INSERT INTO trades (id, participant_id, game_id, order_id, symbol_id, ticker, action, side, qty, price, notional, leverage, fee, realized_pnl, rationale, created_at)
@@ -818,23 +968,22 @@ function liquidatePosition(db, gameRow, participantRow, pos, fillPrice, marketRe
   });
 }
 
-function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now()) {
+function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now(), onlyGameId = null) {
   const events = [];
-  const games = db.prepare("SELECT * FROM games WHERE status = 'active'").all();
+  const games = onlyGameId
+    ? db.prepare("SELECT * FROM games WHERE status = 'active' AND id = ?").all(onlyGameId)
+    : db.prepare("SELECT * FROM games WHERE status = 'active'").all();
 
   for (const gameRow of games) {
     const game = formatGame(gameRow);
     if (now >= gameRow.end_at) {
-      db.prepare("UPDATE games SET status = 'ended' WHERE id = ?").run(gameRow.id);
-      db.prepare("UPDATE orders SET status = 'expired', updated_at = ? WHERE game_id = ? AND status = 'open'").run(now, gameRow.id);
-      const allParts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
-      for (const p of allParts) recordSnapshot(db, gameRow, p, marketRelay, now);
+      freezeEndedGame(db, gameRow, marketRelay, now);
       events.push({ type: 'game_ended', gameId: gameRow.id });
       continue;
     }
     if (now < gameRow.start_at) continue;
 
-    // 1. Evaluate pending Limit & Stop orders
+    // 1. Evaluate pending Limit & Stop orders (atomic fill + status transition)
     const openOrders = db
       .prepare("SELECT * FROM orders WHERE game_id = ? AND status = 'open' ORDER BY created_at ASC")
       .all(gameRow.id);
@@ -856,29 +1005,35 @@ function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now()) {
       const part = db.prepare('SELECT * FROM participants WHERE id = ?').get(ord.participant_id);
       if (!part) continue;
       try {
-        executeMarketFill(
-          db,
-          gameRow,
-          part,
-          m,
-          {
-            orderId: ord.id,
-            side: ord.side,
-            qty: ord.qty,
-            leverage: ord.leverage,
-            fillPrice: px,
-            stopLoss: ord.stop_loss,
-            takeProfit: ord.take_profit,
-            reduceOnly: Boolean(ord.reduce_only),
-            rationale: ord.rationale,
-            now,
-          },
-          marketRelay
-        );
-        db.prepare("UPDATE orders SET status = 'filled', updated_at = ? WHERE id = ?").run(now, ord.id);
-        events.push({ type: 'order_filled', gameId: gameRow.id, orderId: ord.id, ticker: ord.ticker });
+        const filled = withTransaction(db, () => {
+          const upd = db.prepare("UPDATE orders SET status = 'filled', updated_at = ? WHERE id = ? AND status = 'open'").run(now, ord.id);
+          if (!upd.changes) return false;
+          executeMarketFill(
+            db,
+            gameRow,
+            part,
+            m,
+            {
+              orderId: ord.id,
+              side: ord.side,
+              qty: ord.qty,
+              leverage: ord.leverage,
+              fillPrice: px,
+              stopLoss: ord.stop_loss,
+              takeProfit: ord.take_profit,
+              reduceOnly: Boolean(ord.reduce_only),
+              rationale: ord.rationale,
+              now,
+            },
+            marketRelay
+          );
+          return true;
+        });
+        if (filled) {
+          events.push({ type: 'order_filled', gameId: gameRow.id, participantId: part.id, orderId: ord.id, ticker: ord.ticker });
+        }
       } catch (err) {
-        db.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").run(
+        db.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(
           String(err.message || 'Execution rejected').slice(0, 200),
           now,
           ord.id
@@ -886,23 +1041,50 @@ function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now()) {
       }
     }
 
-    // 2. Evaluate Position Stop-Loss, Take-Profit, and Isolated Liquidations
+    // 2a. Evaluate Isolated Margin Liquidations FIRST
+    const positionsPre = db.prepare('SELECT * FROM positions WHERE game_id = ?').all(gameRow.id);
+    for (const pos of positionsPre) {
+      if (pos.margin_mode !== 'isolated' || (pos.leverage <= 1 && pos.side === 'long')) continue;
+      const m = marketRelay.getMarket(pos.symbol_id) || marketRelay.getMarket(pos.ticker);
+      if (!m) continue;
+      const px = m.markPx || m.price;
+      const metrics = computePositionMetrics(pos, px, game);
+      if (metrics.positionEquity <= metrics.maintenanceMargin) {
+        const part = db.prepare('SELECT * FROM participants WHERE id = ?').get(pos.participant_id);
+        if (!part) continue;
+        liquidatePosition(db, gameRow, part, pos, px, marketRelay, now);
+        events.push({ type: 'liquidation', gameId: gameRow.id, participantId: part.id, ticker: pos.ticker, price: px });
+      }
+    }
+
+    // 2b. Evaluate Cross-Margin Account Liquidations BEFORE Stop-Loss/Take-Profit on price gaps
+    if (game.marginMode === 'cross') {
+      const parts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
+      for (const part of parts) {
+        const initState = computeAccountState(db, gameRow, part, marketRelay);
+        const maxSteps = Math.max(20, initState.positions.length + 1);
+        for (let guard = 0; guard < maxSteps; guard++) {
+          const latestPart = db.prepare('SELECT * FROM participants WHERE id = ?').get(part.id);
+          const state = computeAccountState(db, gameRow, latestPart, marketRelay);
+          const hasRisky = state.positions.some((p) => p.leverage > 1 || p.side === 'short');
+          if (state.positions.length === 0 || !hasRisky || state.totalMaintenanceMargin <= 0 || state.equity > state.totalMaintenanceMargin) break;
+          const worst = [...state.positions].sort((a, b) => a.netUnrealizedPnl - b.netUnrealizedPnl)[0];
+          const rawPos = db.prepare('SELECT * FROM positions WHERE id = ?').get(worst.id);
+          if (!rawPos) break;
+          liquidatePosition(db, gameRow, latestPart, rawPos, worst.markPrice, marketRelay, now);
+          events.push({ type: 'liquidation', gameId: gameRow.id, participantId: part.id, ticker: worst.ticker, price: worst.markPrice });
+        }
+      }
+    }
+
+    // 3. Evaluate Stop-Loss & Take-Profit on surviving positions
     const positions = db.prepare('SELECT * FROM positions WHERE game_id = ?').all(gameRow.id);
     for (const pos of positions) {
       const m = marketRelay.getMarket(pos.symbol_id) || marketRelay.getMarket(pos.ticker);
       if (!m) continue;
       const px = m.markPx || m.price;
-      const metrics = computePositionMetrics(pos, px, game);
       const part = db.prepare('SELECT * FROM participants WHERE id = ?').get(pos.participant_id);
       if (!part) continue;
-
-      if (pos.margin_mode === 'isolated' && (pos.leverage > 1 || pos.side === 'short')) {
-        if (metrics.positionEquity <= metrics.maintenanceMargin) {
-          liquidatePosition(db, gameRow, part, pos, px, marketRelay, now);
-          events.push({ type: 'liquidation', gameId: gameRow.id, participantId: part.id, ticker: pos.ticker, price: px });
-          continue;
-        }
-      }
 
       const hitSl =
         pos.stop_loss != null &&
@@ -952,21 +1134,16 @@ function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now()) {
       }
     }
 
-    // 3. Evaluate Cross-Margin Account Liquidations (largest losing position first, re-check after each)
-    if (game.marginMode === 'cross') {
-      const parts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
-      for (const part of parts) {
-        for (let guard = 0; guard < 20; guard++) {
-          const latestPart = db.prepare('SELECT * FROM participants WHERE id = ?').get(part.id);
-          const state = computeAccountState(db, gameRow, latestPart, marketRelay);
-          if (state.positions.length === 0 || state.equity > state.totalMaintenanceMargin) break;
-          // Pick largest losing position first
-          const worst = [...state.positions].sort((a, b) => a.netUnrealizedPnl - b.netUnrealizedPnl)[0];
-          const rawPos = db.prepare('SELECT * FROM positions WHERE id = ?').get(worst.id);
-          if (!rawPos) break;
-          liquidatePosition(db, gameRow, latestPart, rawPos, worst.markPrice, marketRelay, now);
-          events.push({ type: 'liquidation', gameId: gameRow.id, participantId: part.id, ticker: worst.ticker, price: worst.markPrice });
-        }
+    // 4. Persist live peak_equity & max_drawdown_pct high-water marks
+    const allParts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
+    for (const part of allParts) {
+      const st = computeAccountState(db, gameRow, part, marketRelay);
+      if (st.peakEquity > Number(part.peak_equity || 0) + 0.01 || st.maxDrawdownPct > Number(part.max_drawdown_pct || 0) + 0.01) {
+        db.prepare('UPDATE participants SET peak_equity = ?, max_drawdown_pct = ? WHERE id = ?').run(
+          st.peakEquity,
+          st.maxDrawdownPct,
+          part.id
+        );
       }
     }
   }
@@ -975,48 +1152,52 @@ function evaluatePendingOrdersAndRisk(db, marketRelay, now = Date.now()) {
 }
 
 function applyHourlyFunding(db, marketRelay, now = Date.now()) {
-  const games = db.prepare("SELECT * FROM games WHERE status = 'active' AND funding_enabled = 1").all();
-  let count = 0;
+  return withTransaction(db, () => {
+    const games = db.prepare("SELECT * FROM games WHERE status = 'active' AND funding_enabled = 1").all();
+    let count = 0;
 
-  for (const gameRow of games) {
-    if (now < gameRow.start_at || now >= gameRow.end_at) continue;
-    const positions = db.prepare('SELECT * FROM positions WHERE game_id = ?').all(gameRow.id);
-    for (const pos of positions) {
-      const m = marketRelay.getMarket(pos.symbol_id) || marketRelay.getMarket(pos.ticker);
-      if (!m || !m.funding) continue;
-      const px = m.markPx || m.price;
-      const notional = px * pos.qty;
-      const payment = notional * Number(m.funding) * (pos.side === 'long' ? 1 : -1);
-      if (Math.abs(payment) < 1e-6) continue;
+    for (const gameRow of games) {
+      if (now < gameRow.start_at || now >= gameRow.end_at) continue;
+      const positions = db.prepare('SELECT * FROM positions WHERE game_id = ?').all(gameRow.id);
+      for (const pos of positions) {
+        const m = marketRelay.getMarket(pos.symbol_id) || marketRelay.getMarket(pos.ticker);
+        if (!m || !m.funding) continue;
+        const px = m.markPx || m.price;
+        const notional = px * pos.qty;
+        const payment = notional * Number(m.funding) * (pos.side === 'long' ? 1 : -1);
+        if (Math.abs(payment) < 1e-6) continue;
 
-      db.prepare('UPDATE positions SET accumulated_funding = accumulated_funding + ?, updated_at = ? WHERE id = ?').run(
-        payment, now, pos.id
-      );
-      db.prepare('UPDATE participants SET total_funding_paid = total_funding_paid + ? WHERE id = ?').run(
-        payment, pos.participant_id
-      );
-      db.prepare(
-        `INSERT INTO funding_logs (participant_id, game_id, position_id, symbol_id, ticker, funding_rate, notional, payment, applied_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(pos.participant_id, gameRow.id, pos.id, pos.symbol_id, pos.ticker, m.funding, notional, payment, now);
-      count++;
+        db.prepare('UPDATE positions SET accumulated_funding = accumulated_funding + ?, updated_at = ? WHERE id = ?').run(
+          payment, now, pos.id
+        );
+        db.prepare('UPDATE participants SET total_funding_paid = total_funding_paid + ? WHERE id = ?').run(
+          payment, pos.participant_id
+        );
+        db.prepare(
+          `INSERT INTO funding_logs (participant_id, game_id, position_id, symbol_id, ticker, funding_rate, notional, payment, applied_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(pos.participant_id, gameRow.id, pos.id, pos.symbol_id, pos.ticker, m.funding, notional, payment, now);
+        count++;
+      }
     }
-  }
-  return count;
+    return count;
+  });
 }
 
 function recordAllSnapshots(db, marketRelay, now = Date.now()) {
-  const games = db.prepare("SELECT * FROM games WHERE status = 'active'").all();
-  let count = 0;
-  for (const gameRow of games) {
-    if (now < gameRow.start_at || now >= gameRow.end_at) continue;
-    const parts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
-    for (const part of parts) {
-      recordSnapshot(db, gameRow, part, marketRelay, now);
-      count++;
+  return withTransaction(db, () => {
+    const games = db.prepare("SELECT * FROM games WHERE status = 'active'").all();
+    let count = 0;
+    for (const gameRow of games) {
+      if (now < gameRow.start_at || now >= gameRow.end_at) continue;
+      const parts = db.prepare('SELECT * FROM participants WHERE game_id = ?').all(gameRow.id);
+      for (const part of parts) {
+        recordSnapshot(db, gameRow, part, marketRelay, now);
+        count++;
+      }
     }
-  }
-  return count;
+    return count;
+  });
 }
 
 function computeSharpeFromSnapshots(snaps) {
@@ -1030,16 +1211,21 @@ function computeSharpeFromSnapshots(snaps) {
   const buckets = new Map();
   for (const s of snaps) {
     const key = Math.floor(s.recorded_at / bucketMs);
-    buckets.set(key, s.equity);
+    buckets.set(key, { equity: Number(s.equity), ts: Number(s.recorded_at) });
   }
-  const series = Array.from(buckets.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map((x) => x[1]);
-  if (series.length < 3) return null;
+  const ordered = Array.from(buckets.entries()).sort((a, b) => a[0] - b[0]);
+  if (ordered.length < 3) return null;
 
   const rets = [];
-  for (let i = 1; i < series.length; i++) {
-    if (series[i - 1] > 0) rets.push((series[i] - series[i - 1]) / series[i - 1]);
+  for (let i = 1; i < ordered.length; i++) {
+    const [kPrev, prev] = ordered[i - 1];
+    const [kCur, cur] = ordered[i];
+    const bucketDiff = kCur - kPrev;
+    const elapsedMs = cur.ts - prev.ts;
+    // Skip micro-boundary noise (< 10% of bucket) and normalize multi-bucket gaps cleanly
+    if (prev.equity <= 0 || elapsedMs < bucketMs * 0.1) continue;
+    const rawRet = (cur.equity - prev.equity) / prev.equity;
+    rets.push(bucketDiff > 1 ? rawRet / Math.sqrt(bucketDiff) : rawRet);
   }
   if (rets.length < 2) return null;
   const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
@@ -1070,8 +1256,9 @@ function getLeaderboard(db, gameId, marketRelay, { sortBy = 'return', viewerId =
   const entries = rows.map((row) => {
     const state = computeAccountState(db, gameRow, row, marketRelay);
     const snaps = db
-      .prepare('SELECT equity, recorded_at FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at ASC')
-      .all(row.id);
+      .prepare('SELECT equity, recorded_at FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at DESC LIMIT 2500')
+      .all(row.id)
+      .reverse();
     const sharpe = computeSharpeFromSnapshots(snaps);
     const closedTrades = state.winCount + state.lossCount;
     const winRatePct = closedTrades > 0 ? (state.winCount / closedTrades) * 100 : null;
@@ -1130,7 +1317,7 @@ function exportGameCsv(db, gameId, marketRelay) {
       ].map(csvSafeCell).join(',')
     );
   }
-  return lines.join('\n');
+  return '\uFEFF' + lines.join('\n');
 }
 
 function exportTradesCsv(db, gameId) {
@@ -1159,7 +1346,7 @@ function exportTradesCsv(db, gameId) {
       ].map(csvSafeCell).join(',')
     );
   }
-  return lines.join('\n');
+  return '\uFEFF' + lines.join('\n');
 }
 
 module.exports = {
@@ -1176,6 +1363,7 @@ module.exports = {
   closePosition,
   cancelOrder,
   resetParticipantAccount,
+  freezeEndedGame,
   evaluatePendingOrdersAndRisk,
   applyHourlyFunding,
   recordSnapshot,

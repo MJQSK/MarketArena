@@ -4,12 +4,26 @@ services:
       context: ..
       dockerfile: Dockerfile
     container_name: marketarena
+    init: true
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     environment:
+      NODE_ENV: "production"
       PORT: "3470"
       HOST: "0.0.0.0"
+      ARENA_DOMAIN: "${ARENA_DOMAIN}"
       MARKETARENA_DB: "/app/data/marketarena.sqlite"
       MARKETARENA_HOST_PASSWORD: "${MARKETARENA_HOST_PASSWORD:?Set MARKETARENA_HOST_PASSWORD in .env}"
+      MARKETARENA_SEED_DEMO: "${MARKETARENA_SEED_DEMO:-false}"
     volumes:
       - marketarena_data:/app/data
     healthcheck:
@@ -20,11 +34,17 @@ services:
       start_period: 15s
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.9-alpine
     container_name: marketarena_caddy
     restart: unless-stopped
     depends_on:
-      - marketarena
+      marketarena:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     ports:
       - "80:80"
       - "443:443"

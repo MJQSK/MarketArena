@@ -3,6 +3,33 @@
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 
+// Vetted non-crypto equity/macro/pre-IPO venues only (blocks unvetted permissionless crypto DEXs)
+const ALLOWED_DEXS = new Set(['xyz', 'para', 'io', 'flx', 'km', 'vntl', 'cash', 'hyna']);
+
+// Canonical underlying mapping so duplicate aliases (e.g. SP500/US500/USA500) deduplicate cleanly
+const CANONICAL_ALIAS = {
+  US500: 'SP500',
+  USA500: 'SP500',
+  XYZ100: 'USA100',
+  USTECH: 'USA100',
+  OIL: 'CL',
+  USOIL: 'CL',
+  WTI: 'CL',
+  GAS: 'NATGAS',
+  TENCENT: 'TCNT',
+  JPN225: 'JP225',
+  SKHY: 'SKHX',
+  SEMI: 'SEMIS',
+  OAI: 'OPENAI',
+  SPCX: 'SPACEX',
+  ANTH: 'ANTHROPIC',
+  ANT: 'ANTHROPIC',
+};
+
+const LEVERAGED_ETFS = new Set(['SOXL', 'SOXS', 'TQQQ', 'KORU']);
+const INVERSE_ETFS = new Set(['SOXS']);
+const VALID_INTERVALS = new Set(['1m', '5m', '15m', '1h', '4h', '1d', '1w']);
+
 // Clean educational feed labels (no crypto exchange / DeFi branding in student-facing UI)
 const CATEGORY_FEED_LABELS = {
   stock: '24/7 Equity Feed',
@@ -93,7 +120,7 @@ const CURATED_ASSETS = {
   CATL: { name: 'CATL (Contemporary Amperex)', cat: 'stock', region: 'asia' },
   SMSN: { name: 'Samsung Electronics', cat: 'stock', region: 'asia' },
   SKHX: { name: 'SK Hynix Inc.', cat: 'stock', region: 'asia' },
-  SKHY: { name: 'SK Hynix (ADR)', cat: 'stock', region: 'asia' },
+  SKHY: { name: 'SK Hynix (Synthetic)', cat: 'stock', region: 'asia' },
   KIOXIA: { name: 'Kioxia Holdings', cat: 'stock', region: 'asia' },
   SOFTBANK: { name: 'SoftBank Group', cat: 'stock', region: 'asia' },
   HYUNDAI: { name: 'Hyundai Motor Co.', cat: 'stock', region: 'asia' },
@@ -186,11 +213,21 @@ function normalizeSplitPrevDayPx(prevDayPx, price, category) {
   if (category !== 'stock' && category !== 'index') return prevDayPx;
   const ratio = prevDayPx / price;
   const inv = price / prevDayPx;
+  let bestErr = 0.08; // tighter 8% band avoids 4x/5x/6x overlap
+  let bestVal = prevDayPx;
   for (const f of STEP_SPLIT_FACTORS) {
-    if (Math.abs(ratio - f) / f <= 0.12) return prevDayPx / f;
-    if (Math.abs(inv - f) / f <= 0.12) return prevDayPx * f;
+    const errDown = Math.abs(ratio - f) / f;
+    if (errDown <= bestErr) {
+      bestErr = errDown;
+      bestVal = prevDayPx / f;
+    }
+    const errUp = Math.abs(inv - f) / f;
+    if (errUp <= bestErr) {
+      bestErr = errUp;
+      bestVal = prevDayPx * f;
+    }
   }
-  return prevDayPx;
+  return bestVal;
 }
 
 const FALLBACK_SEED = [
@@ -228,16 +265,21 @@ class MarketRelay {
   constructor(options = {}) {
     this.enableNetwork = options.enableNetwork !== false;
     this.marketsById = new Map();
+    this.marketsByIdLower = new Map();
     this.primaryByTicker = new Map();
     this.candleCache = new Map();
+    this.orderBookCache = new Map();
     this.mode = 'initializing'; // 'live' | 'demo'
     this.ws = null;
     this.wsConnected = false;
     this.lastUpdated = 0;
+    this.lastWsMsg = 0;
+    this._subscribedDexs = new Set();
     this.listeners = new Set();
     this._refreshTimer = null;
     this._demoTimer = null;
     this._wsReconnectTimer = null;
+    this._wsPingTimer = null;
     this._stopped = false;
     this._seedDemo();
   }
@@ -258,16 +300,22 @@ class MarketRelay {
     for (const s of FALLBACK_SEED) {
       const meta = CURATED_ASSETS[s.ticker];
       if (!meta) continue;
+      const canonical = CANONICAL_ALIAS[s.ticker] || s.ticker;
       const change24h = s.price - s.prevDayPx;
       const change24hPct = s.prevDayPx > 0 ? (change24h / s.prevDayPx) * 100 : 0;
       this.marketsById.set(s.id, {
         id: s.id,
         dex: s.id.split(':')[0] || 'feed',
         feedLabel: CATEGORY_FEED_LABELS[meta.cat] || '24/7 Market Feed',
-        ticker: s.ticker,
+        ticker: canonical,
+        rawTicker: s.ticker,
+        canonicalTicker: canonical,
         companyName: meta.name,
         category: meta.cat,
         region: meta.region,
+        leveragedEtf: LEVERAGED_ETFS.has(canonical),
+        inverseEtf: INVERSE_ETFS.has(canonical),
+        tradable: true,
         price: s.price,
         markPx: s.price,
         oraclePx: s.price,
@@ -289,16 +337,19 @@ class MarketRelay {
 
   _rebuildPrimaryIndex() {
     this.primaryByTicker.clear();
-    const byTicker = new Map();
+    this.marketsByIdLower.clear();
+    const byCanonical = new Map();
     for (const m of this.marketsById.values()) {
       m.isPrimary = false;
-      const key = m.ticker.toUpperCase();
-      const prev = byTicker.get(key);
+      this.marketsByIdLower.set(m.id.toLowerCase(), m);
+      if (m.tradable === false) continue;
+      const key = (m.canonicalTicker || CANONICAL_ALIAS[m.ticker] || m.ticker).toUpperCase();
+      const prev = byCanonical.get(key);
       if (!prev || m.dayNtlVlm > prev.dayNtlVlm) {
-        byTicker.set(key, m);
+        byCanonical.set(key, m);
       }
     }
-    for (const [key, m] of byTicker.entries()) {
+    for (const [key, m] of byCanonical.entries()) {
       m.isPrimary = true;
       this.primaryByTicker.set(key, m);
     }
@@ -332,10 +383,17 @@ class MarketRelay {
     if (this._refreshTimer) clearInterval(this._refreshTimer);
     if (this._demoTimer) clearInterval(this._demoTimer);
     if (this._wsReconnectTimer) clearTimeout(this._wsReconnectTimer);
+    if (this._wsPingTimer) clearInterval(this._wsPingTimer);
     if (this.ws) {
-      try { this.ws.close(); } catch (_) {}
+      const old = this.ws;
       this.ws = null;
+      try { old.close(); } catch (_) {}
     }
+  }
+
+  isFeedStale() {
+    if (this.mode !== 'live') return false;
+    return Date.now() - this.lastUpdated > 120_000;
   }
 
   _startDemoTicks() {
@@ -389,7 +447,7 @@ class MarketRelay {
     try {
       const dexsRaw = await this.hlInfo({ type: 'perpDexs' });
       const dexs = (Array.isArray(dexsRaw) ? dexsRaw : [])
-        .filter((d) => d && typeof d.name === 'string' && d.name.length > 0)
+        .filter((d) => d && typeof d.name === 'string' && ALLOWED_DEXS.has(d.name.toLowerCase()))
         .filter((d) => !d.assetToStreamingOiCap || d.assetToStreamingOiCap.length > 0);
 
       const results = await Promise.allSettled(
@@ -413,6 +471,8 @@ class MarketRelay {
           // STRICT CURATED ALLOWLIST CHECK — excludes all crypto/meme/unvetted tickers
           const curated = CURATED_ASSETS[ticker];
           if (!curated) continue;
+          const canonical = CANONICAL_ALIAS[ticker] || ticker;
+          const canonicalMeta = CURATED_ASSETS[canonical] || curated;
 
           const markPx = parseFloat(ctx.markPx);
           const midPx = ctx.midPx != null ? parseFloat(ctx.midPx) : NaN;
@@ -421,14 +481,13 @@ class MarketRelay {
           if (!Number.isFinite(price) || price <= 0) continue;
 
           const dayNtlVlm = parseFloat(ctx.dayNtlVlm) || 0;
-          // Exclude dead / zero-liquidity contracts
-          if (dayNtlVlm < 100) continue;
+          const tradable = dayNtlVlm >= 100;
 
           const rawPrevDayPx = parseFloat(ctx.prevDayPx);
           const prevDayPx = normalizeSplitPrevDayPx(
             Number.isFinite(rawPrevDayPx) && rawPrevDayPx > 0 ? rawPrevDayPx : price,
             price,
-            curated.cat
+            canonicalMeta.cat
           );
           const openInterest = parseFloat(ctx.openInterest) || 0;
           const openInterestUsd = openInterest * (Number.isFinite(markPx) ? markPx : price);
@@ -439,11 +498,16 @@ class MarketRelay {
           nextMap.set(fullId, {
             id: fullId,
             dex: dex.name,
-            feedLabel: CATEGORY_FEED_LABELS[curated.cat] || '24/7 Market Feed',
-            ticker,
-            companyName: curated.name,
-            category: curated.cat,
-            region: curated.region,
+            feedLabel: CATEGORY_FEED_LABELS[canonicalMeta.cat] || '24/7 Market Feed',
+            ticker: canonical,
+            rawTicker: ticker,
+            canonicalTicker: canonical,
+            companyName: canonicalMeta.name,
+            category: canonicalMeta.cat,
+            region: canonicalMeta.region,
+            leveragedEtf: LEVERAGED_ETFS.has(canonical),
+            inverseEtf: INVERSE_ETFS.has(canonical),
+            tradable,
             price,
             markPx: Number.isFinite(markPx) ? markPx : price,
             oraclePx: Number.isFinite(oraclePx) ? oraclePx : price,
@@ -466,6 +530,7 @@ class MarketRelay {
         this.mode = 'live';
         this.lastUpdated = Date.now();
         this._stopDemoTicks();
+        this._subscribeMissingDexs();
         this._emit({ type: 'refresh', count: this.primaryByTicker.size, mode: 'live', ts: this.lastUpdated });
         return true;
       }
@@ -475,28 +540,56 @@ class MarketRelay {
     }
   }
 
+  _subscribeMissingDexs() {
+    if (!this.ws || !this.wsConnected || this.ws.readyState !== 1) return;
+    for (const m of this.marketsById.values()) {
+      if (m.dex && !this._subscribedDexs.has(m.dex)) {
+        try {
+          this.ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: m.dex } }));
+          this._subscribedDexs.add(m.dex);
+        } catch (_) {}
+      }
+    }
+  }
+
   _connectWs() {
     if (this._stopped || !this.enableNetwork || typeof WebSocket === 'undefined') return;
-    if (this.ws) {
-      try { this.ws.close(); } catch (_) {}
+    if (this._wsReconnectTimer) {
+      clearTimeout(this._wsReconnectTimer);
+      this._wsReconnectTimer = null;
     }
+    if (this._wsPingTimer) {
+      clearInterval(this._wsPingTimer);
+      this._wsPingTimer = null;
+    }
+    if (this.ws) {
+      const prev = this.ws;
+      this.ws = null;
+      try { prev.close(); } catch (_) {}
+    }
+    this._subscribedDexs.clear();
     try {
       const ws = new WebSocket(WS_URL);
       this.ws = ws;
       ws.addEventListener('open', () => {
+        if (this.ws !== ws) return;
         this.wsConnected = true;
-        const dexNames = new Set();
-        for (const m of this.marketsById.values()) {
-          if (m.dex) dexNames.add(m.dex);
-        }
-        try {
-          for (const dex of dexNames) {
-            ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex } }));
+        this.lastWsMsg = Date.now();
+        this._subscribeMissingDexs();
+        this._wsPingTimer = setInterval(() => {
+          if (this.ws !== ws || !this.wsConnected) return;
+          if (Date.now() - this.lastWsMsg > 75_000) {
+            try { ws.close(); } catch (_) {}
+            return;
           }
-        } catch (_) {}
+          try { ws.send(JSON.stringify({ method: 'ping' })); } catch (_) {}
+        }, 30_000);
+        if (this._wsPingTimer.unref) this._wsPingTimer.unref();
       });
 
       ws.addEventListener('message', (ev) => {
+        if (this.ws !== ws) return;
+        this.lastWsMsg = Date.now();
         try {
           const msg = JSON.parse(String(ev.data));
           if (msg?.channel === 'allMids' && msg?.data?.mids) {
@@ -510,7 +603,10 @@ class MarketRelay {
               if (!m) continue;
               if (m.price !== px) {
                 m.price = px;
-                m.markPx = px;
+                // Guard markPx against thin off-hours orderbook wicks (>5% from oracle)
+                if (!m.oraclePx || Math.abs(px - m.oraclePx) / m.oraclePx <= 0.05) {
+                  m.markPx = px;
+                }
                 m.change24h = px - m.prevDayPx;
                 m.change24hPct = m.prevDayPx > 0 ? (m.change24h / m.prevDayPx) * 100 : 0;
                 changed[coin] = px;
@@ -526,14 +622,24 @@ class MarketRelay {
       });
 
       ws.addEventListener('close', () => {
+        if (this.ws !== ws) return;
         this.wsConnected = false;
-        if (!this._stopped) {
-          this._wsReconnectTimer = setTimeout(() => this._connectWs(), 5000);
+        this.ws = null;
+        if (this._wsPingTimer) {
+          clearInterval(this._wsPingTimer);
+          this._wsPingTimer = null;
+        }
+        if (!this._stopped && !this._wsReconnectTimer) {
+          this._wsReconnectTimer = setTimeout(() => {
+            this._wsReconnectTimer = null;
+            this._connectWs();
+          }, 5000);
           if (this._wsReconnectTimer.unref) this._wsReconnectTimer.unref();
         }
       });
 
       ws.addEventListener('error', () => {
+        if (this.ws !== ws) return;
         this.wsConnected = false;
       });
     } catch (_) {
@@ -543,10 +649,12 @@ class MarketRelay {
 
   getMarket(symbolOrTicker) {
     if (!symbolOrTicker) return null;
-    const direct = this.marketsById.get(symbolOrTicker);
+    const raw = String(symbolOrTicker).trim();
+    const direct = this.marketsById.get(raw) || this.marketsByIdLower.get(raw.toLowerCase());
     if (direct) return direct;
-    const upper = String(symbolOrTicker).toUpperCase();
-    return this.primaryByTicker.get(upper) || null;
+    const upper = raw.toUpperCase();
+    const canonical = CANONICAL_ALIAS[upper] || upper;
+    return this.primaryByTicker.get(canonical) || this.primaryByTicker.get(upper) || null;
   }
 
   setTestPrice(symbolOrTicker, price) {
@@ -572,7 +680,7 @@ class MarketRelay {
   }
 
   getBenchmarkPrice(symbol = 'SP500') {
-    const aliases = [symbol, 'SP500', 'US500', 'USA500', 'USA100', 'XYZ100'];
+    const aliases = [symbol, 'SP500', 'US500', 'USA500'];
     for (const a of aliases) {
       const m = this.getMarket(a);
       if (m && m.price > 0) return m.price;
@@ -580,10 +688,22 @@ class MarketRelay {
     return null;
   }
 
+  _setCacheBounded(map, key, val, maxEntries) {
+    if (map.has(key)) map.delete(key);
+    map.set(key, val);
+    while (map.size > maxEntries) {
+      const oldest = map.keys().next().value;
+      map.delete(oldest);
+    }
+  }
+
   async getCandles(symbolId, interval = '15m', barCount = 240) {
     const m = this.getMarket(symbolId);
-    const coin = m ? m.id : symbolId;
-    const key = `${coin}:${interval}:${barCount}`;
+    if (!m) return null; // Reject unvetted/crypto symbols cleanly
+    const safeInterval = VALID_INTERVALS.has(interval) ? interval : '15m';
+    const safeBars = Math.min(500, Math.max(60, Math.round(Number(barCount) || 240)));
+    const coin = m.id;
+    const key = `${coin}:${safeInterval}:${safeBars}`;
     const cached = this.candleCache.get(key);
     if (cached && Date.now() - cached.ts < 12_000) return cached.candles;
 
@@ -591,15 +711,15 @@ class MarketRelay {
       '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000,
       '4h': 14_400_000, '1d': 86_400_000, '1w': 604_800_000,
     };
-    const stepMs = intervalMsMap[interval] || 900_000;
+    const stepMs = intervalMsMap[safeInterval] || 900_000;
     const endTime = Date.now();
-    const startTime = endTime - stepMs * Math.min(500, Math.max(60, Number(barCount) || 240));
+    const startTime = endTime - stepMs * safeBars;
 
     if (this.enableNetwork && this.mode === 'live') {
       try {
         const raw = await this.hlInfo({
           type: 'candleSnapshot',
-          req: { coin, interval, startTime, endTime },
+          req: { coin, interval: safeInterval, startTime, endTime },
         });
         if (Array.isArray(raw) && raw.length > 0) {
           const candles = raw
@@ -613,15 +733,15 @@ class MarketRelay {
             }))
             .filter((c) => Number.isFinite(c.o) && Number.isFinite(c.c))
             .sort((a, b) => a.t - b.t);
-          this.candleCache.set(key, { ts: Date.now(), candles });
+          this._setCacheBounded(this.candleCache, key, { ts: Date.now(), candles }, 250);
           return candles;
         }
       } catch (_) {}
     }
 
     // Synthetic candle series anchored to current price when offline
-    const basePx = m ? m.price : 100;
-    const count = Math.min(240, Math.max(60, Number(barCount) || 180));
+    const basePx = m.price;
+    const count = Math.min(240, safeBars);
     const candles = [];
     let cur = basePx * 0.97;
     const drift = (basePx - cur) / count;
@@ -642,25 +762,31 @@ class MarketRelay {
       });
       cur = close;
     }
-    this.candleCache.set(key, { ts: Date.now(), candles });
+    this._setCacheBounded(this.candleCache, key, { ts: Date.now(), candles }, 250);
     return candles;
   }
 
   async getOrderBook(symbolId) {
     const m = this.getMarket(symbolId);
-    const coin = m ? m.id : symbolId;
+    if (!m) return null; // Reject unvetted/crypto symbols cleanly
+    const coin = m.id;
+    const cached = this.orderBookCache.get(coin);
+    if (cached && Date.now() - cached.ts < 2_500) return cached.book;
+
     if (this.enableNetwork && this.mode === 'live') {
       try {
         const raw = await this.hlInfo({ type: 'l2Book', coin });
         if (raw && Array.isArray(raw.levels)) {
-          return {
+          const book = {
             bids: (raw.levels[0] || []).slice(0, 10).map((l) => ({ px: parseFloat(l.px), sz: parseFloat(l.sz) })),
             asks: (raw.levels[1] || []).slice(0, 10).map((l) => ({ px: parseFloat(l.px), sz: parseFloat(l.sz) })),
           };
+          this._setCacheBounded(this.orderBookCache, coin, { ts: Date.now(), book }, 150);
+          return book;
         }
       } catch (_) {}
     }
-    const px = m ? m.price : 100;
+    const px = m.price;
     const spread = px * 0.0004;
     const bids = [];
     const asks = [];
@@ -668,7 +794,9 @@ class MarketRelay {
       bids.push({ px: Number((px - spread * (i + 0.5)).toFixed(px >= 100 ? 2 : 4)), sz: Number((50 + i * 24).toFixed(2)) });
       asks.push({ px: Number((px + spread * (i + 0.5)).toFixed(px >= 100 ? 2 : 4)), sz: Number((45 + i * 22).toFixed(2)) });
     }
-    return { bids, asks };
+    const book = { bids, asks };
+    this._setCacheBounded(this.orderBookCache, coin, { ts: Date.now(), book }, 150);
+    return book;
   }
 }
 

@@ -183,27 +183,62 @@ function createDatabase(dbPath = DEFAULT_DB_PATH) {
       FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS server_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_games_creator ON games(creator_id);
+    CREATE INDEX IF NOT EXISTS idx_games_status ON games(status);
     CREATE INDEX IF NOT EXISTS idx_participants_game ON participants(game_id);
+    CREATE INDEX IF NOT EXISTS idx_participants_user ON participants(user_id);
     CREATE INDEX IF NOT EXISTS idx_positions_participant ON positions(participant_id);
     CREATE INDEX IF NOT EXISTS idx_positions_game ON positions(game_id);
     CREATE INDEX IF NOT EXISTS idx_orders_game_status ON orders(game_id, status);
+    CREATE INDEX IF NOT EXISTS idx_orders_participant_status ON orders(participant_id, status, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_trades_participant ON trades(participant_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_trades_game ON trades(game_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_snapshots_participant ON equity_snapshots(participant_id, recorded_at ASC);
+    CREATE INDEX IF NOT EXISTS idx_snapshots_game ON equity_snapshots(game_id);
+    CREATE INDEX IF NOT EXISTS idx_funding_participant ON funding_logs(participant_id, applied_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_funding_game ON funding_logs(game_id);
   `);
+
+  // Safe forward-compatible migrations for existing databases
+  try { db.exec('ALTER TABLE games ADD COLUMN benchmark_end_px REAL;'); } catch (_) {}
+  try { db.exec('ALTER TABLE positions ADD COLUMN entry_fee REAL NOT NULL DEFAULT 0;'); } catch (_) {}
 
   return db;
 }
 
+const _txDepth = new WeakMap();
+
 function withTransaction(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
+  const depth = _txDepth.get(db) || 0;
+  const spName = `ma_sp_${depth}`;
+  if (depth === 0) db.exec('BEGIN IMMEDIATE');
+  else db.exec(`SAVEPOINT ${spName}`);
+  _txDepth.set(db, depth + 1);
   try {
     const out = fn();
-    db.exec('COMMIT');
+    if (depth === 0) db.exec('COMMIT');
+    else db.exec(`RELEASE SAVEPOINT ${spName}`);
     return out;
   } catch (err) {
-    try { db.exec('ROLLBACK'); } catch (_) {}
+    try {
+      if (depth === 0) db.exec('ROLLBACK');
+      else {
+        db.exec(`ROLLBACK TO SAVEPOINT ${spName}`);
+        db.exec(`RELEASE SAVEPOINT ${spName}`);
+      }
+    } catch (_) {}
     throw err;
+  } finally {
+    const next = (_txDepth.get(db) || 1) - 1;
+    if (next <= 0) _txDepth.delete(db);
+    else _txDepth.set(db, next);
   }
 }
 

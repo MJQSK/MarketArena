@@ -534,7 +534,7 @@
       this.loadingHistory = false;
       this.hasMoreHistory = true;
       this.lastHistoryReqAt = 0;
-      this.statusMessage = 'Loading live Hyperliquid candles...';
+      this.statusMessage = 'Loading 24/7 market candles...';
 
       // Multi-asset normalized % comparison state (base + up to 9 overlays = 10 total)
       this.baseLabel = '';
@@ -573,7 +573,9 @@
 
       this._raf = null;
       this._countdownTimer = setInterval(() => {
-        if (this.rawCandles.length > 0) this.requestDraw();
+        if (!document.hidden && this.container && this.container.offsetParent !== null && this.rawCandles.length > 0) {
+          this.requestDraw();
+        }
       }, 1000);
 
       this._bindEvents();
@@ -2075,7 +2077,7 @@
         ctx.font = '13px -apple-system, BlinkMacSystemFont, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(this.statusMessage || 'Loading live Hyperliquid candles...', plotW / 2, H / 2);
+        ctx.fillText(this.statusMessage || 'Loading 24/7 market candles...', plotW / 2, H / 2);
         ctx.restore();
         return;
       }
@@ -2216,13 +2218,17 @@
         this._drawPSAR(ctx, start, end, yMin, yMax, panes.mainTop, panes.mainHeight);
       }
 
-      // User price alert lines
+      // User price alert & active position lines (Entry, SL, TP, Est. Liq)
       for (const al of this.alerts) {
         const ay = this._priceToY(al.price, yMin, yMax, panes.mainTop, panes.mainHeight);
         if (ay >= panes.mainTop && ay <= panes.mainBottom) {
+          const lineColor = al.color || 'rgba(251, 191, 36, 0.85)';
+          const labelTxt = al.label
+            ? `${al.label} ${formatPrice(al.price)}`
+            : `Alert ${al.direction === 'above' ? '▲' : '▼'} ${formatPrice(al.price)}`;
           ctx.save();
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 1.15;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
           ctx.moveTo(0, Math.round(ay) + 0.5);
@@ -2230,11 +2236,11 @@
           ctx.stroke();
           ctx.restore();
 
-          ctx.fillStyle = 'rgba(251, 191, 36, 0.92)';
-          ctx.font = '10px -apple-system, sans-serif';
+          ctx.fillStyle = lineColor;
+          ctx.font = '600 10px -apple-system, sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'bottom';
-          ctx.fillText(`Alert ${al.direction === 'above' ? '▲' : '▼'} ${formatPrice(al.price)}`, 10, ay - 3);
+          ctx.fillText(labelTxt, 10, ay - 3);
         }
       }
 

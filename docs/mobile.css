@@ -65,7 +65,7 @@
   .order-ticket { width: 100%; min-width: 0; border-left: none; border-top: 1px solid var(--border); }
   .grid-2x2 { grid-template-columns: 1fr; grid-template-rows: repeat(4, 280px); }
   .podium-grid { grid-template-columns: 1fr; }
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid, .kpi-grid.kpi-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento-grid, .ins-two-col, .calc-two-col, .games-split { grid-template-columns: minmax(0, 1fr); }
   .calc-mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wizard-grid-2, .wizard-grid-3, .checkbox-grid, .legal-cols { grid-template-columns: 1fr; }
@@ -76,11 +76,14 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     position: fixed;
-    left: 0; right: 0; bottom: 0; height: 54px; z-index: 80;
+    left: 0; right: 0; bottom: 0; min-height: 54px; z-index: 80;
     background: rgba(11, 16, 25, 0.98);
     border-top: 1px solid var(--border-strong);
-    padding: 4px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
     gap: 3px;
+  }
+  .mobile-bottom-nav.has-host {
+    grid-template-columns: repeat(6, 1fr);
   }
   .mob-nav-btn {
     background: transparent; border: none; color: var(--text-sec);

@@ -58,7 +58,7 @@ function sanitizeUser(row) {
 function registerUser(db, { username, displayName, password, role = 'student', hostInviteCode = '' }, { allowHostRole = false } = {}) {
   const cleanUser = String(username || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
   if (cleanUser.length < 2 || cleanUser.length > 32) {
-    throw new Error('Username must be 2–32 characters (letters, numbers, ., _, -).');
+    throw new Error('Username must be 2-32 characters (letters, numbers, ., _, -).');
   }
   const cleanDisplay = String(displayName || username || '').trim().slice(0, 48);
   if (cleanDisplay.length < 2) throw new Error('Classroom nickname must be at least 2 characters.');

@@ -96,7 +96,7 @@ function seedInitialDataIfEmpty(db, marketRelay, { seedDemoStudents = true } = {
     if (process.env.MARKETARENA_HOST_PASSWORD && process.env.MARKETARENA_SYNC_HOST_PASSWORD === 'true') {
       const syncPw = String(process.env.MARKETARENA_HOST_PASSWORD);
       if (syncPw.length < 8 || syncPw.length > 128) {
-        throw new Error('MARKETARENA_HOST_PASSWORD must be 8–128 characters when MARKETARENA_SYNC_HOST_PASSWORD=true.');
+        throw new Error('MARKETARENA_HOST_PASSWORD must be 8-128 characters when MARKETARENA_SYNC_HOST_PASSWORD=true.');
       }
       const { hashPassword } = require('./auth');
       const teacher = db.prepare("SELECT id FROM users WHERE username = 'teacher'").get();
@@ -115,7 +115,7 @@ function seedInitialDataIfEmpty(db, marketRelay, { seedDemoStudents = true } = {
   const isProd = process.env.NODE_ENV === 'production';
   const hostPassword = process.env.MARKETARENA_HOST_PASSWORD || (isProd ? '' : 'arena2026');
   if (isProd && (hostPassword.length < 8 || hostPassword.length > 128)) {
-    throw new Error('MARKETARENA_HOST_PASSWORD (8–128 characters) is required in production.');
+    throw new Error('MARKETARENA_HOST_PASSWORD (8-128 characters) is required in production.');
   }
 
   const host = registerUser(

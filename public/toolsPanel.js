@@ -1,23 +1,23 @@
-/* MarketArena v2.0 — Live-Priced Trading Calculator Suite (5 Pro Calculators + Send to Order Ticket) */
+/* MarketArena v2.0 | Live-Priced Trading Calculator Suite */
 (function (global) {
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
   function fmtMoney(v, sign = false) {
-    if (!Number.isFinite(v)) return '—';
+    if (!Number.isFinite(v)) return '--';
     const s = v < 0 ? '-' : sign && v > 0 ? '+' : '';
     return `${s}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
   function fmtPx(v) {
-    if (!Number.isFinite(v) || v <= 0) return '—';
+    if (!Number.isFinite(v) || v <= 0) return '--';
     return `$${v.toLocaleString('en-US', { minimumFractionDigits: v >= 10 ? 2 : 3, maximumFractionDigits: v >= 10 ? 2 : 4 })}`;
   }
   function fmtSh(v) {
-    if (!Number.isFinite(v)) return '—';
+    if (!Number.isFinite(v)) return '--';
     return v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: v >= 100 ? 2 : 4 });
   }
   function fmtPct(v, sign = true) {
-    if (!Number.isFinite(v)) return '—';
+    if (!Number.isFinite(v)) return '--';
     return `${sign && v > 0 ? '+' : ''}${v.toFixed(2)}%`;
   }
 
@@ -184,10 +184,10 @@
               <div class="calc-stat"><span>Max Loss at Stop</span><strong class="neg-val">${fmtMoney(-r.riskDollars, true)}</strong></div>
               <div class="calc-stat"><span>Position Notional</span><strong>${fmtMoney(r.notional)}</strong></div>
               <div class="calc-stat"><span>Margin Needed (${r.leverage}×)</span><strong class="cyan-text">${fmtMoney(r.marginNeeded)}</strong></div>
-              <div class="calc-stat"><span>Reward : Risk Ratio</span><strong class="pos-val">${r.rr ? `1 : ${r.rr.toFixed(2)}` : '—'}</strong></div>
-              <div class="calc-stat"><span>Est. Profit at Target</span><strong class="pos-val">${r.estProfit ? fmtMoney(r.estProfit, true) : '—'}</strong></div>
+              <div class="calc-stat"><span>Reward : Risk Ratio</span><strong class="pos-val">${r.rr ? `1 : ${r.rr.toFixed(2)}` : '--'}</strong></div>
+              <div class="calc-stat"><span>Est. Profit at Target</span><strong class="pos-val">${r.estProfit ? fmtMoney(r.estProfit, true) : '--'}</strong></div>
               <div class="calc-stat"><span>Est. Isolated Liquidation</span><strong class="warn-text">${r.estLiq ? fmtPx(r.estLiq) : 'No Liq (1× Long)'}</strong></div>
-              <div class="calc-stat"><span>Breakeven Win Rate</span><strong>${r.rr ? `${((1 / (1 + r.rr)) * 100).toFixed(1)}%` : '—'}</strong></div>
+              <div class="calc-stat"><span>Breakeven Win Rate</span><strong>${r.rr ? `${((1 / (1 + r.rr)) * 100).toFixed(1)}%` : '--'}</strong></div>
             </div>`;
         }
       }

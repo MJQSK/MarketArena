@@ -1,4 +1,4 @@
-/* MarketArena v2.0 — HyperStocks-Grade Master Application Controller
+/* MarketArena v2.0 | Application Controller
    7 Stages: Trade Terminal (16 Indicators, 17 Drawing Tools, Multi-Asset Compare, Depth Heatbar Book, Paper-Perp Ticket),
    2x2 Multi-Chart Grid, Live Stock Insights, Portfolio Bento Analytics (Hover Curve, Donut, P/L Bars),
    5-Calculator Trading Tools, Competitive Leaderboard & Podium, and Host Command Center */
@@ -96,14 +96,14 @@
     return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
   function fmtMoney(n, showSign = false) {
-    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '--';
     const v = Number(n);
     const sign = v < 0 ? '-' : showSign && v > 0 ? '+' : '';
     return `${sign}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
   const NO_USD_PREFIX = new Set(['JPY', 'JP225', 'JPN225', 'KR200', 'NIFTY']);
   function fmtPx(n, ticker = '') {
-    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '--';
     const v = Number(n);
     const abs = Math.abs(v);
     const prefix = NO_USD_PREFIX.has(String(ticker || '').toUpperCase()) ? '' : '$';
@@ -112,7 +112,7 @@
     return `${prefix}${v.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 5 })}`;
   }
   function fmtPct(n, showSign = true) {
-    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+    if (n === null || n === undefined || !Number.isFinite(Number(n))) return '--';
     const v = Number(n);
     return `${showSign && v > 0 ? '+' : ''}${v.toFixed(2)}%`;
   }
@@ -124,7 +124,7 @@
     return `$${v.toFixed(0)}`;
   }
   function fmtTime(ts) {
-    if (!ts) return '—';
+    if (!ts) return '--';
     return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   function fmtCountdown(endAt) {
@@ -301,10 +301,10 @@
   function updateTitlebarBanner() {
     const acct = state.portfolio?.account;
     if (!acct) {
-      $('tbEquity').textContent = '—';
-      $('tbReturn').textContent = '—';
-      $('tbBuyingPower').textContent = '—';
-      $('tbRank').textContent = '#—';
+      $('tbEquity').textContent = '--';
+      $('tbReturn').textContent = '--';
+      $('tbBuyingPower').textContent = '--';
+      $('tbRank').textContent = '#--';
       $('titlebarPortfolioBanner').title = 'Open Portfolio Bento Dashboard (⌘4)';
       return;
     }
@@ -315,7 +315,7 @@
     $('titlebarPortfolioBanner').title = `Open Portfolio Bento Dashboard (⌘4) · Return: ${fmtPct(acct.totalReturnPct)} (${fmtMoney(acct.totalReturnDollar, true)})`;
     $('tbBuyingPower').textContent = fmtCompactUsd(acct.buyingPower);
     const myLb = state.leaderboardData?.leaderboard?.find((r) => r.userId === state.user?.id);
-    $('tbRank').textContent = myLb ? `#${myLb.rank}/${state.leaderboardData.leaderboard.length}` : '#—';
+    $('tbRank').textContent = myLb ? `#${myLb.rank}/${state.leaderboardData.leaderboard.length}` : '#--';
   }
 
   // ==================== SIDEBAR WATCHLIST & 24/7 EXPLORER ====================
@@ -690,9 +690,9 @@
       pane.className = `grid-pane ${i === state.selectedGridIdx ? 'selected' : ''}`;
       pane.innerHTML = `
         <div class="grid-pane-head">
-          <strong id="gpTitle-${i}">—</strong>
+          <strong id="gpTitle-${i}">--</strong>
           <div style="display:flex;gap:8px;align-items:center;">
-            <span id="gpPrice-${i}" class="num">—</span>
+            <span id="gpPrice-${i}" class="num">--</span>
             <button class="btn btn-xs btn-ghost" data-expand-pane="${i}" title="Open in Full Trade Terminal">⤢ Trade</button>
           </div>
         </div>
@@ -776,7 +776,7 @@
       <div>
         <span class="badge badge-${pos.side}">${pos.side.toUpperCase()} ${Number(pos.leverage).toFixed(1)}×</span>
         <strong>${Number(pos.qty).toFixed(pos.qty < 1 ? 4 : 2)} ${esc(pos.ticker)}</strong>
-        <span class="muted-xs">Entry ${fmtPx(pos.entryPrice, pos.ticker)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice, pos.ticker) : '—'}</span>
+        <span class="muted-xs">Entry ${fmtPx(pos.entryPrice, pos.ticker)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice, pos.ticker) : '--'}</span>
       </div>
       <div class="${cls}"><strong>${fmtMoney(pos.netUnrealizedPnl, true)} (${fmtPct(pos.roePct)})</strong></div>
       <div class="row-actions">
@@ -886,7 +886,7 @@
     $('pvMargin').textContent = fmtMoney(marginReq);
     $('pvFee').textContent = `${fmtMoney(fee)} (${(feeBps / 100).toFixed(2)}%)`;
     $('pvLiq').textContent = liqPx ? fmtPx(liqPx, m.ticker) : 'No Liq (1× Long)';
-    $('pvCash').textContent = acct ? fmtMoney(acct.cashBalance) : '—';
+    $('pvCash').textContent = acct ? fmtMoney(acct.cashBalance) : '--';
 
     const btn = $('btnSubmitOrder');
     btn.className = `btn btn-block ${state.tradeSide === 'long' ? 'btn-long' : 'btn-short'}`;
@@ -932,7 +932,7 @@
       $('inputRationale').value = '';
       $('inputSL').value = '';
       $('inputTP').value = '';
-      showToast(res.status === 'filled' ? `Filled ${state.tradeSide.toUpperCase()} ${m.ticker}!` : `${state.orderType.toUpperCase()} order placed on ${m.ticker}`);
+      showToast(res.status === 'filled' ? `Filled ${state.tradeSide.toUpperCase()} ${m.ticker}` : `${state.orderType.toUpperCase()} order placed on ${m.ticker}`);
       await refreshPortfolio();
       refreshLeaderboard();
     } catch (err) {
@@ -1043,7 +1043,7 @@
     unEl.className = `kpi-val ${account.totalUnrealizedPnl >= 0 ? 'pos-val' : 'neg-val'}`;
     $('kpiRealized').textContent = `Realized: ${fmtMoney(account.realizedPnl, true)}`;
     const myLb = state.leaderboardData?.leaderboard?.find((r) => r.userId === state.user?.id);
-    $('kpiRank').textContent = myLb ? `#${myLb.rank} / ${state.leaderboardData.leaderboard.length}` : '#—';
+    $('kpiRank').textContent = myLb ? `#${myLb.rank} / ${state.leaderboardData.leaderboard.length}` : '#--';
     $('kpiStatsSub').textContent = `${account.tradeCount} trades · Max DD ${account.maxDrawdownPct.toFixed(1)}%`;
 
     // Open Positions Table (patch in-place when structure unchanged so action buttons stay stable)
@@ -1065,7 +1065,7 @@
           pnlCell.className = `num ${cls}`;
           pnlCell.innerHTML = `<strong>${fmtMoney(p.netUnrealizedPnl, true)}</strong><div class="muted-xs ${cls}">${fmtPct(p.roePct)}</div>`;
         }
-        if (liqCell) liqCell.textContent = p.estLiqPrice ? fmtPx(p.estLiqPrice, p.ticker) : '—';
+        if (liqCell) liqCell.textContent = p.estLiqPrice ? fmtPx(p.estLiqPrice, p.ticker) : '--';
       });
     } else {
       _lastPosSig = posSig;
@@ -1084,8 +1084,8 @@
                     <td class="num" data-pos-mark>${fmtPx(p.markPrice, p.ticker)}</td>
                     <td class="num">${fmtMoney(p.allocatedMargin)}</td>
                     <td class="num ${cls}" data-pos-pnl><strong>${fmtMoney(p.netUnrealizedPnl, true)}</strong><div class="muted-xs ${cls}">${fmtPct(p.roePct)}</div></td>
-                    <td class="num warn-text" data-pos-liq>${p.estLiqPrice ? fmtPx(p.estLiqPrice, p.ticker) : '—'}</td>
-                    <td class="num muted-xs">${p.stopLoss ? fmtPx(p.stopLoss, p.ticker) : '—'} / ${p.takeProfit ? fmtPx(p.takeProfit, p.ticker) : '—'}</td>
+                    <td class="num warn-text" data-pos-liq>${p.estLiqPrice ? fmtPx(p.estLiqPrice, p.ticker) : '--'}</td>
+                    <td class="num muted-xs">${p.stopLoss ? fmtPx(p.stopLoss, p.ticker) : '--'} / ${p.takeProfit ? fmtPx(p.takeProfit, p.ticker) : '--'}</td>
                     <td class="right"><div class="row-actions">
                       <button class="btn btn-xs btn-ghost" data-edit-risk="${esc(p.id)}">SL/TP</button>
                       <button class="btn btn-xs btn-ghost" data-close-pos="${esc(p.id)}" data-ratio="0.5">50%</button>
@@ -1120,7 +1120,7 @@
               .slice(0, 40)
               .map((t) => {
                 const cls = t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : '';
-                return `<tr><td class="muted-xs">${fmtTime(t.created_at)}</td><td><strong>${esc(t.ticker)}</strong></td><td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)}</span></td><td class="num">${fmtPx(t.price, t.ticker)}</td><td class="num ${cls}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '—'}</td><td class="rationale-cell">${esc(t.rationale || '—')}</td></tr>`;
+                return `<tr><td class="muted-xs">${fmtTime(t.created_at)}</td><td><strong>${esc(t.ticker)}</strong></td><td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)}</span></td><td class="num">${fmtPx(t.price, t.ticker)}</td><td class="num ${cls}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '--'}</td><td class="rationale-cell">${esc(t.rationale || '--')}</td></tr>`;
               })
               .join('');
     }
@@ -1397,7 +1397,7 @@
     const data = state.leaderboardData;
     if (!data) return;
     const { game, benchmark, leaderboard } = data;
-    $('lbGameName').textContent = `${game.name} — Standings`;
+    $('lbGameName').textContent = `${game.name}: Standings`;
     $('lbBenchLine').textContent = `${benchmark?.returnPct != null ? `S&P 500 since start: ${fmtPct(benchmark.returnPct)} · ` : ''}${leaderboard.length} competitors`;
 
     // Top-3 Podium Cards
@@ -1418,7 +1418,7 @@
 
     $('leaderboardTableBody').innerHTML =
       leaderboard.length === 0
-        ? `<tr><td colspan="8" class="empty-cell">Share join code <strong>${esc(game.joinCode)}</strong> to invite students!</td></tr>`
+        ? `<tr><td colspan="8" class="empty-cell">Share join code <strong>${esc(game.joinCode)}</strong> to invite students.</td></tr>`
         : leaderboard
             .map((r) => {
               const isMe = state.user && r.userId === state.user.id;
@@ -1429,9 +1429,9 @@
                   <td><strong>${esc(r.displayName)}</strong>${isMe ? ' <span class="badge">YOU</span>' : ''}<div class="muted-xs">${esc(r.teamName || '@' + r.username)}</div></td>
                   <td class="num"><strong>${fmtMoney(r.equity)}</strong></td>
                   <td class="num ${cls}"><strong>${fmtPct(r.totalReturnPct)}</strong><div class="muted-xs ${cls}">${fmtMoney(r.totalReturnDollar, true)}</div></td>
-                  <td class="num" title="${r.sharpeRatio == null ? 'Requires ≥ 1h history' : 'Annualized Sharpe'}">${r.sharpeRatio != null ? r.sharpeRatio.toFixed(2) : '—'}</td>
+                  <td class="num" title="${r.sharpeRatio == null ? 'Requires ≥ 1h history' : 'Annualized Sharpe'}">${r.sharpeRatio != null ? r.sharpeRatio.toFixed(2) : '--'}</td>
                   <td class="num muted-xs">${r.maxDrawdownPct.toFixed(1)}%</td>
-                  <td class="num">${r.winRatePct != null ? r.winRatePct.toFixed(0) + '%' : '—'}</td>
+                  <td class="num">${r.winRatePct != null ? r.winRatePct.toFixed(0) + '%' : '--'}</td>
                   <td class="num">${r.tradeCount}</td>
                 </tr>`;
             })
@@ -1498,14 +1498,14 @@
       leaderboard.length === 0
         ? '<tr><td colspan="10" class="empty-cell">No students enrolled yet.</td></tr>'
         : leaderboard
-            .map((r) => `<tr><td>#${r.rank}</td><td><strong>${esc(r.displayName)}</strong> <span class="muted-xs">@${esc(r.username)}</span></td><td>${esc(r.teamName || '—')}</td><td class="num">${fmtMoney(r.equity)}</td><td class="num ${r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(r.totalReturnPct)}</td><td class="num">${Number(r.effectiveLeverage || 0).toFixed(2)}×</td><td class="num">${r.openPositionsCount}</td><td class="num ${r.liquidationCount > 0 ? 'warn-text' : ''}">${r.liquidationCount}</td><td class="num">${r.tradeCount}</td><td class="right"><button class="btn btn-xs btn-danger" data-host-reset="${esc(r.participantId)}">Reset</button></td></tr>`)
+            .map((r) => `<tr><td>#${r.rank}</td><td><strong>${esc(r.displayName)}</strong> <span class="muted-xs">@${esc(r.username)}</span></td><td>${esc(r.teamName || '--')}</td><td class="num">${fmtMoney(r.equity)}</td><td class="num ${r.totalReturnPct >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(r.totalReturnPct)}</td><td class="num">${Number(r.effectiveLeverage || 0).toFixed(2)}×</td><td class="num">${r.openPositionsCount}</td><td class="num ${r.liquidationCount > 0 ? 'warn-text' : ''}">${r.liquidationCount}</td><td class="num">${r.tradeCount}</td><td class="right"><button class="btn btn-xs btn-danger" data-host-reset="${esc(r.participantId)}">Reset</button></td></tr>`)
             .join('');
 
     $('hostTradesBody').innerHTML =
       recentTrades.length === 0
         ? '<tr><td colspan="7" class="empty-cell">No student trades recorded yet.</td></tr>'
         : recentTrades
-            .map((t) => `<tr><td class="muted-xs">${fmtTime(t.created_at)}</td><td><strong>${esc(t.display_name || 'Trader')}</strong></td><td><strong>${esc(t.ticker)}</strong></td><td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)} ${esc(t.side)}</span></td><td class="num">${fmtMoney(t.notional)} · ${Number(t.leverage).toFixed(1)}×</td><td class="num ${t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : ''}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '—'}</td><td class="rationale-cell">${esc(t.rationale || '—')}</td></tr>`)
+            .map((t) => `<tr><td class="muted-xs">${fmtTime(t.created_at)}</td><td><strong>${esc(t.display_name || 'Trader')}</strong></td><td><strong>${esc(t.ticker)}</strong></td><td><span class="badge badge-${t.side === 'long' ? 'long' : 'short'}">${esc(t.action)} ${esc(t.side)}</span></td><td class="num">${fmtMoney(t.notional)} · ${Number(t.leverage).toFixed(1)}×</td><td class="num ${t.realized_pnl > 0 ? 'pos-val' : t.realized_pnl < 0 ? 'neg-val' : ''}">${t.realized_pnl ? fmtMoney(t.realized_pnl, true) : '--'}</td><td class="rationale-cell">${esc(t.rationale || '--')}</td></tr>`)
             .join('');
   }
 
@@ -1516,7 +1516,7 @@
     const badge = $('alertCountBadge');
     badge.textContent = String(list.length);
     badge.classList.toggle('hidden', list.length === 0);
-    $('alertPopTicker').textContent = m ? m.ticker : '—';
+    $('alertPopTicker').textContent = m ? m.ticker : '--';
     $('alertList').innerHTML =
       list.length === 0
         ? 'No alerts set for this asset.'
@@ -1534,7 +1534,7 @@
       for (let i = arr.length - 1; i >= 0; i--) {
         const a = arr[i];
         if ((a.dir === 'above' && px >= a.price) || (a.dir === 'below' && px <= a.price)) {
-          showToast(`🔔 Alert: ${m?.ticker || id} crossed ${a.dir} ${fmtPx(a.price, m?.ticker)} (now ${fmtPx(px, m?.ticker)})`);
+          showToast(`Alert: ${m?.ticker || id} crossed ${a.dir} ${fmtPx(a.price, m?.ticker)} (now ${fmtPx(px, m?.ticker)})`);
           playAlertSound();
           arr.splice(i, 1);
           changed = true;
@@ -1914,7 +1914,7 @@
       try {
         const res = await api.login({ username: $('loginUsername').value, password: $('loginPassword').value });
         state.user = res.user; clearAuthForms(); closeModal('modalAuth'); updateAuthButton();
-        showToast(`Welcome back, ${state.user.displayName}!`);
+        showToast(`Signed in as ${state.user.displayName}.`);
         await loadGames(); await refreshPortfolio(); await refreshLeaderboard();
       } catch (err) { $('loginError').textContent = err.message; }
     });
@@ -1923,7 +1923,7 @@
       try {
         const res = await api.register({ displayName: $('regDisplayName').value, username: $('regUsername').value, password: $('regPassword').value, role: $('regRole').value });
         state.user = res.user; clearAuthForms(); closeModal('modalAuth'); updateAuthButton();
-        showToast(`Welcome, ${state.user.displayName}!`);
+        showToast(`Account created for ${state.user.displayName}.`);
         await loadGames(); await refreshPortfolio();
       } catch (err) { $('regError').textContent = err.message; }
     });
@@ -1946,7 +1946,7 @@
           allowReset: $('cgAllowReset').checked, joinAsPlayer: $('cgJoinAsPlayer').checked, allowedCategories: cats,
         });
         closeModal('modalCreateGame');
-        showToast(`Competition launched! Join Code: ${res.game.joinCode}`);
+        showToast(`Competition created. Join code: ${res.game.joinCode}`);
         await loadGames();
         await switchActiveGame(res.game.id);
         setActiveTab(res.game.isJoined === false ? 'host' : 'trade');
@@ -1959,7 +1959,7 @@
       try {
         const res = await api.joinGame({ joinCode: $('inputJoinCode').value, teamName: $('inputJoinTeam').value });
         $('inputJoinCode').value = '';
-        showToast(`Joined "${res.game.name}"!`);
+        showToast(`Joined "${res.game.name}".`);
         await loadGames();
         await switchActiveGame(res.game.id);
         setActiveTab('trade');
@@ -2037,7 +2037,7 @@
         if (!pos) return;
         $('riskPosId').value = pos.id;
         $('riskModalTitle').textContent = `SL / TP · ${pos.ticker} (${pos.side.toUpperCase()})`;
-        $('riskPosInfo').textContent = `Entry ${fmtPx(pos.entryPrice, pos.ticker)} · Mark ${fmtPx(pos.markPrice, pos.ticker)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice, pos.ticker) : '—'}`;
+        $('riskPosInfo').textContent = `Entry ${fmtPx(pos.entryPrice, pos.ticker)} · Mark ${fmtPx(pos.markPrice, pos.ticker)} · Liq ${pos.estLiqPrice ? fmtPx(pos.estLiqPrice, pos.ticker) : '--'}`;
         $('riskSlInput').value = pos.stopLoss ?? ''; $('riskTpInput').value = pos.takeProfit ?? ''; $('riskEditError').textContent = '';
         openModal('modalRiskEdit');
         return;
@@ -2056,7 +2056,7 @@
         if (!state.user) return openModal('modalAuth');
         try {
           const res = await api.joinGame({ joinCode: qJoin.dataset.quickJoin });
-          showToast(`Joined "${res.game.name}"!`);
+          showToast(`Joined "${res.game.name}".`);
           await loadGames();
           await switchActiveGame(res.game.id);
         } catch (err) { showToast(err.message, true); }
@@ -2228,7 +2228,7 @@
         const maxLev = Math.min(game?.marginEnabled ? game.maxLeverage : 1, m?.maxLeverage || 20);
         const targetSide = side === 'short' && game && !game.allowShorting ? 'long' : side === 'short' ? 'short' : 'long';
         if (side === 'short' && game && !game.allowShorting) {
-          showToast('Short selling is disabled in this competition — switched ticket to Long.', true);
+          showToast('Short selling is disabled in this competition. Switched ticket to Long.', true);
         }
         state.tradeSide = targetSide;
         $('btnSideLong').classList.toggle('active', state.tradeSide === 'long');
@@ -2241,7 +2241,7 @@
         $('inputTP').value = takeProfit ? String(takeProfit) : '';
         setActiveTab('trade');
         updateTicketPreview();
-        showToast('Loaded exact calculated size & risk targets into Order Ticket!');
+        showToast('Loaded size and risk targets into order ticket.');
       },
     });
     state.toolsPanel.init();

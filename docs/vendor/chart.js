@@ -1,4 +1,4 @@
-/* HyperStocks — High-DPI Interactive TradingView-Style Financial Charting Engine */
+/* MarketArena | High-DPI Interactive TradingView-Style Financial Charting Engine */
 (function (global) {
   const HS = (global.HS = global.HS || {});
 
@@ -36,7 +36,7 @@
   }
 
   function formatPrice(val) {
-    if (val === null || val === undefined || Number.isNaN(val)) return '—';
+    if (val === null || val === undefined || Number.isNaN(val)) return '--';
     const n = Number(val);
     const abs = Math.abs(n);
     if (abs >= 1000) return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,7 +47,7 @@
   }
 
   function formatCompact(val) {
-    if (val === null || val === undefined || Number.isNaN(val)) return '—';
+    if (val === null || val === undefined || Number.isNaN(val)) return '--';
     const n = Number(val);
     const abs = Math.abs(n);
     if (abs >= 1e9) return (n / 1e9).toFixed(2) + 'B';
@@ -2492,7 +2492,7 @@
       ctx.fillStyle = '#c084fc';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(`RSI (14)  ${curRsi != null ? curRsi.toFixed(1) : '—'}`, 10, pane.top + 4);
+      ctx.fillText(`RSI (14)  ${curRsi != null ? curRsi.toFixed(1) : '--'}`, 10, pane.top + 4);
       ctx.restore();
     }
 
@@ -2583,7 +2583,7 @@
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#38bdf8';
       ctx.fillText(
-        `MACD (12,26,9)  ${mv != null ? mv.toFixed(2) : '—'}  Sig ${sv != null ? sv.toFixed(2) : '—'}  Hist ${hv != null ? hv.toFixed(2) : '—'}`,
+        `MACD (12,26,9)  ${mv != null ? mv.toFixed(2) : '--'}  Sig ${sv != null ? sv.toFixed(2) : '--'}  Hist ${hv != null ? hv.toFixed(2) : '--'}`,
         10,
         pane.top + 4
       );
@@ -2799,7 +2799,7 @@
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillText(
-        `Live P/E  ${curPe != null ? curPe.toFixed(2) + 'x' : '—'}   Avg ${avgPe.toFixed(1)}x   (TTM EPS $${eps ? eps.toFixed(2) : '—'})`,
+        `Live P/E  ${curPe != null ? curPe.toFixed(2) + 'x' : '--'}   Avg ${avgPe.toFixed(1)}x   (TTM EPS $${eps ? eps.toFixed(2) : '--'})`,
         10,
         pane.top + 4
       );
@@ -2868,7 +2868,7 @@
       ctx.fillStyle = '#38bdf8';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(`Stoch (14,3)  %K ${kv != null ? kv.toFixed(1) : '—'}  %D ${dv != null ? dv.toFixed(1) : '—'}`, 10, pane.top + 4);
+      ctx.fillText(`Stoch (14,3)  %K ${kv != null ? kv.toFixed(1) : '--'}  %D ${dv != null ? dv.toFixed(1) : '--'}`, 10, pane.top + 4);
       ctx.restore();
     }
 
@@ -2930,7 +2930,7 @@
       ctx.fillStyle = color;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(`${label}  ${cur != null ? fmtFn(cur) : '—'}`, 10, pane.top + 4);
+      ctx.fillText(`${label}  ${cur != null ? fmtFn(cur) : '--'}`, 10, pane.top + 4);
       ctx.restore();
     }
 
@@ -3229,7 +3229,7 @@
           ctx.fillStyle = strokeColor;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'top';
-          ctx.fillText(`$${formatPrice(loP)}–$${formatPrice(hiP)} (${spanPct.toFixed(1)}%)`, leftX + 6, topY + 4);
+          ctx.fillText(`$${formatPrice(loP)}-$${formatPrice(hiP)} (${spanPct.toFixed(1)}%)`, leftX + 6, topY + 4);
         }
         if (isSelected) {
           drawAnchor(x1, y1);
@@ -3276,7 +3276,7 @@
         ctx.fillStyle = strokeColor;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(`Zone $${formatPrice(loP)} – $${formatPrice(hiP)} (${spanPct.toFixed(2)}%)`, 10, topY + 4);
+        ctx.fillText(`Zone $${formatPrice(loP)} - $${formatPrice(hiP)} (${spanPct.toFixed(2)}%)`, 10, topY + 4);
         if (isSelected) {
           drawAnchor(x1, y1);
           drawAnchor(x2, y2);

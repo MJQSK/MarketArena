@@ -38,7 +38,7 @@ const CATEGORY_FEED_LABELS = {
   preipo: '24/7 Private Valuation Feed',
 };
 
-// STRICT CURATED ALLOWLIST — China & School Compliance
+// STRICT CURATED ALLOWLIST: China & School Compliance
 // Excludes all cryptocurrencies, virtual-currency tokens, meme coins, and crypto-treasury proxies.
 // Any unknown/new DEX ticker is automatically excluded unless explicitly vetted here.
 const CURATED_ASSETS = {
@@ -470,7 +470,7 @@ class MarketRelay {
           const fullId = u.name.includes(':') ? u.name : `${dex.name}:${u.name}`;
           const ticker = (fullId.includes(':') ? fullId.split(':')[1] : fullId).toUpperCase();
 
-          // STRICT CURATED ALLOWLIST CHECK — excludes all crypto/meme/unvetted tickers
+          // STRICT CURATED ALLOWLIST CHECK: excludes all crypto/meme/unvetted tickers
           const curated = CURATED_ASSETS[ticker];
           if (!curated) continue;
           const canonical = CANONICAL_ALIAS[ticker] || ticker;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>MarketArena — 24/7 School &amp; Club Trading Terminal &amp; Competition Platform</title>
+  <title>MarketArena | 24/7 School &amp; Club Trading Terminal</title>
   <meta name="theme-color" content="#0b1019" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
@@ -17,7 +17,7 @@
     <header class="titlebar">
       <div class="titlebar-left">
         <button id="btnMobileMarkets" class="icon-pill mobile-markets-btn" title="Toggle Markets Drawer" aria-label="Toggle markets sidebar">☰</button>
-        <div class="brand" id="brandHome" role="button" tabindex="0" title="MarketArena — 24/7 Educational Trading Terminal">
+        <div class="brand" id="brandHome" role="button" tabindex="0" title="MarketArena | 24/7 Educational Trading Terminal">
           <svg class="brand-logo" viewBox="0 0 128 128" fill="none" aria-hidden="true">
             <defs>
               <linearGradient id="maHdrBg" x1="10" y1="120" x2="118" y2="8" gradientUnits="userSpaceOnUse">
@@ -78,7 +78,7 @@
         <span class="pb-sep"></span>
         <span class="pb-section">
           <span class="pb-label">RANK</span>
-          <span id="tbRank" class="pb-val accent-text">#—</span>
+          <span id="tbRank" class="pb-val accent-text">#--</span>
         </span>
       </button>
 
@@ -143,7 +143,7 @@
             <option value="volume">Sort: 24h Vol</option>
             <option value="change">Sort: 24h %</option>
             <option value="price">Sort: Price</option>
-            <option value="name">Sort: A–Z</option>
+            <option value="name">Sort: A-Z</option>
           </select>
         </div>
 
@@ -174,17 +174,17 @@
           </div>
 
           <div class="asset-price-block">
-            <div id="trPrice" class="big-price">—</div>
-            <div id="trChange" class="big-change">—</div>
+            <div id="trPrice" class="big-price">--</div>
+            <div id="trChange" class="big-change">--</div>
           </div>
 
           <div class="asset-metrics">
-            <div class="metric"><span class="metric-label">Ref Price</span><span id="trOracle" class="metric-val">—</span></div>
-            <div class="metric"><span class="metric-label">Mark</span><span id="trMark" class="metric-val">—</span></div>
-            <div class="metric"><span class="metric-label">24h Vol</span><span id="trVol" class="metric-val">—</span></div>
-            <div class="metric"><span class="metric-label">Open Int</span><span id="trOI" class="metric-val">—</span></div>
-            <div class="metric"><span class="metric-label">Funding / 1h</span><span id="trFunding" class="metric-val">—</span></div>
-            <div class="metric"><span class="metric-label">Game Max Lev</span><span id="trMaxLev" class="metric-val accent-text">—</span></div>
+            <div class="metric"><span class="metric-label">Ref Price</span><span id="trOracle" class="metric-val">--</span></div>
+            <div class="metric"><span class="metric-label">Mark</span><span id="trMark" class="metric-val">--</span></div>
+            <div class="metric"><span class="metric-label">24h Vol</span><span id="trVol" class="metric-val">--</span></div>
+            <div class="metric"><span class="metric-label">Open Int</span><span id="trOI" class="metric-val">--</span></div>
+            <div class="metric"><span class="metric-label">Funding / 1h</span><span id="trFunding" class="metric-val">--</span></div>
+            <div class="metric"><span class="metric-label">Game Max Lev</span><span id="trMaxLev" class="metric-val accent-text">--</span></div>
           </div>
         </section>
 
@@ -396,11 +396,11 @@
           <aside id="bookPanel" class="book-panel hidden">
             <div class="book-header">
               <span>Order Book</span>
-              <span id="bookSpread" class="muted-xs">—</span>
+              <span id="bookSpread" class="muted-xs">--</span>
             </div>
             <div class="book-cols"><span>Price ($)</span><span>Size</span></div>
             <div id="bookAsks" class="book-rows"></div>
-            <div id="bookMidPrice" class="book-mid">—</div>
+            <div id="bookMidPrice" class="book-mid">--</div>
             <div id="bookBids" class="book-rows"></div>
           </aside>
 
@@ -481,12 +481,12 @@
             </div>
 
             <div class="preview-box">
-              <div class="preview-row"><span>Est. Entry</span><strong id="pvPrice">—</strong></div>
-              <div class="preview-row"><span>Exposure</span><strong id="pvNotional">—</strong></div>
-              <div class="preview-row"><span>Collateral</span><strong id="pvMargin">—</strong></div>
-              <div class="preview-row"><span>Est. Fee</span><strong id="pvFee">—</strong></div>
-              <div class="preview-row"><span>Est. Liquidation</span><strong id="pvLiq" class="warn-text">—</strong></div>
-              <div class="preview-row"><span>Avail. Cash</span><strong id="pvCash">—</strong></div>
+              <div class="preview-row"><span>Est. Entry</span><strong id="pvPrice">--</strong></div>
+              <div class="preview-row"><span>Exposure</span><strong id="pvNotional">--</strong></div>
+              <div class="preview-row"><span>Collateral</span><strong id="pvMargin">--</strong></div>
+              <div class="preview-row"><span>Est. Fee</span><strong id="pvFee">--</strong></div>
+              <div class="preview-row"><span>Est. Liquidation</span><strong id="pvLiq" class="warn-text">--</strong></div>
+              <div class="preview-row"><span>Avail. Cash</span><strong id="pvCash">--</strong></div>
             </div>
 
             <button type="button" id="btnSubmitOrder" class="btn btn-long btn-block">Buy / Long NVDA</button>
@@ -514,8 +514,8 @@
               <p id="insCompany" class="muted-line">NVIDIA Corp.</p>
             </div>
             <div class="asset-price-block">
-              <span id="insLivePx" class="big-price">—</span>
-              <span id="insLiveChg" class="big-change">—</span>
+              <span id="insLivePx" class="big-price">--</span>
+              <span id="insLiveChg" class="big-change">--</span>
             </div>
             <div class="banner-actions">
               <button id="btnInsTradeNow" class="btn btn-accent">Trade This Asset →</button>
@@ -531,9 +531,9 @@
             <div id="insMetricsGrid" class="val-grid"></div>
             <div class="range52-wrap">
               <div class="range52-labels">
-                <span>Window Low <strong id="insRangeLow">—</strong></span>
-                <span id="insRangeStatus" class="muted-xs">—</span>
-                <span>Window High <strong id="insRangeHigh">—</strong></span>
+                <span>Window Low <strong id="insRangeLow">--</strong></span>
+                <span id="insRangeStatus" class="muted-xs">--</span>
+                <span>Window High <strong id="insRangeHigh">--</strong></span>
               </div>
               <div class="range52-track">
                 <div id="insRangeFill" class="range52-fill" style="width:50%"></div>
@@ -545,7 +545,7 @@
           <div class="ins-two-col">
             <div class="card">
               <div class="card-header"><h2>Company / Asset Profile</h2></div>
-              <p id="insDesc" class="ins-desc">—</p>
+              <p id="insDesc" class="ins-desc">--</p>
               <div id="insMetaGrid" class="ins-meta-grid"></div>
             </div>
             <div class="card">
@@ -572,11 +572,11 @@
             <div class="section-banner">
               <div>
                 <div class="banner-title-row">
-                  <h1 id="pfGameTitle">—</h1>
+                  <h1 id="pfGameTitle">--</h1>
                   <span id="pfGameStatusBadge" class="badge badge-active">ACTIVE</span>
-                  <span id="pfJoinCodeBadge" class="badge badge-code" title="Click to copy join code">CODE: —</span>
+                  <span id="pfJoinCodeBadge" class="badge badge-code" title="Click to copy join code">CODE: --</span>
                 </div>
-                <p id="pfGameRuleStrip" class="muted-line">—</p>
+                <p id="pfGameRuleStrip" class="muted-line">--</p>
               </div>
               <div class="banner-actions">
                 <button id="btnResetMyAccount" class="btn btn-danger hidden">Reset My Account</button>
@@ -614,7 +614,7 @@
               </div>
               <div class="kpi-card">
                 <span class="kpi-label">STANDINGS RANK</span>
-                <strong id="kpiRank" class="kpi-val accent-text">#—</strong>
+                <strong id="kpiRank" class="kpi-val accent-text">#--</strong>
                 <span id="kpiStatsSub" class="kpi-sub">0 trades · Max DD 0%</span>
               </div>
             </div>
@@ -904,7 +904,7 @@
             <div>
               <div class="banner-title-row">
                 <h1 id="hostGameTitle">Host Command Center</h1>
-                <span id="hostJoinCodeHint" class="badge badge-code">JOIN CODE: —</span>
+                <span id="hostJoinCodeHint" class="badge badge-code">JOIN CODE: --</span>
               </div>
               <p class="muted-line">Monitor class leverage, student investment theses, liquidations, and export formula-safe grading CSVs.</p>
             </div>
@@ -1002,14 +1002,14 @@
   <div id="modalCreateGame" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Create a New Trading Competition">
     <div class="modal-card modal-lg">
       <div class="modal-header">
-        <div><h3>Create a New Trading Competition</h3><p class="muted-xs">Lock starting cash, margin/leverage, and rules once — every student starts equal.</p></div>
+        <div><h3>Create a New Trading Competition</h3><p class="muted-xs">Lock starting cash, margin, and rules once so every student starts equal.</p></div>
         <button class="close-btn" data-close="modalCreateGame">×</button>
       </div>
       <form id="createGameForm">
         <div class="wizard-section">
           <h4>1. Competition Identity &amp; Timeframe</h4>
           <div class="wizard-grid-2">
-            <div class="field-group"><label>Game Name *</label><input id="cgName" type="text" required placeholder="e.g. Huijia Investment Club — Spring Sprint" /></div>
+            <div class="field-group"><label>Game Name *</label><input id="cgName" type="text" required placeholder="e.g. Huijia Investment Club: Spring Sprint" /></div>
             <div class="field-group"><label>Custom Join Code (blank = auto)</label><input id="cgJoinCode" type="text" maxlength="12" placeholder="e.g. HUIJIA27" /></div>
           </div>
           <div class="field-group"><label>Description</label><input id="cgDesc" type="text" placeholder="Goals, grading notes, or club focus..." /></div>
@@ -1036,18 +1036,18 @@
             <div class="field-group">
               <label>Max Leverage / Margin</label>
               <select id="cgMaxLev">
-                <option value="1">1× — Cash Only (No Margin)</option>
-                <option value="2">2× — Standard Margin (Investopedia)</option>
-                <option value="3">3× — Moderate Margin Leverage</option>
-                <option value="5" selected>5× — Club Margin Challenge</option>
-                <option value="10">10× — Advanced Leverage</option>
-                <option value="20">20× — Pro Max Leverage</option>
+                <option value="1">1× Cash Only (No Margin)</option>
+                <option value="2">2× Standard Margin</option>
+                <option value="3">3× Moderate Margin Leverage</option>
+                <option value="5" selected>5× Club Margin Challenge</option>
+                <option value="10">10× Advanced Leverage</option>
+                <option value="20">20× Maximum Leverage</option>
               </select>
             </div>
             <div class="field-group">
               <label>Margin Mode</label>
               <select id="cgMarginMode">
-                <option value="isolated" selected>Isolated (Per-Position — Recommended)</option>
+                <option value="isolated" selected>Isolated (Per-Position, Recommended)</option>
                 <option value="cross">Cross (Shared Account Collateral)</option>
               </select>
             </div>
@@ -1129,7 +1129,7 @@
       <div class="modal-header">
         <div>
           <h3>Educational Simulation Notice &amp; Compliance / 教学模拟与合规声明</h3>
-          <p class="muted-xs">MarketArena — Non-Profit Classroom &amp; Investment Club Paper Trading Terminal</p>
+          <p class="muted-xs">MarketArena | Non-Profit Classroom &amp; Investment Club Paper Trading Terminal</p>
         </div>
         <button class="close-btn" data-close="modalLegal">×</button>
       </div>
@@ -1140,7 +1140,7 @@
             <li><strong>Virtual Funds Only (No Real Money):</strong> Every balance, trade, leverage setting, and leaderboard rank is 100% simulated for education with zero monetary value.</li>
             <li><strong>Not a Brokerage or Financial Advice:</strong> No real orders, wallets, deposits, or cash prizes.</li>
             <li><strong>No Cryptocurrency Services:</strong> All cryptocurrency and virtual-currency contracts are strictly excluded.</li>
-            <li><strong>Student Privacy (PIPL-Aligned):</strong> Classroom nicknames only — zero legal IDs, phone numbers, or emails collected.</li>
+            <li><strong>Student Privacy (PIPL-Aligned):</strong> Classroom nicknames only. No legal IDs, phone numbers, or emails are collected.</li>
           </ul>
         </div>
         <div class="legal-col">
@@ -1159,7 +1159,7 @@
         <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy (隐私政策)</a>
       </div>
       <div class="modal-footer">
-        <button type="button" id="btnAcceptLegal" class="btn btn-accent">I Understand — Enter Simulator / 我已知晓并进入教学模拟</button>
+        <button type="button" id="btnAcceptLegal" class="btn btn-accent">I Understand, Enter Simulator / 我已知晓并进入教学模拟</button>
       </div>
     </div>
   </div>

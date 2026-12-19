@@ -1,4 +1,4 @@
-/* MarketArena v2.0 — Live Stock Insights, Valuation & 24/7 Microstructure Stage
+/* MarketArena v2.0 | Live Stock Insights, Valuation & 24/7 Microstructure Stage
    Zero crypto-exchange branding; accurate timeframe-adjusted volatility + curated classroom profiles */
 (function (global) {
   const NO_USD_PREFIX = new Set(['JPY', 'JP225', 'JPN225', 'KR200', 'NIFTY']);
@@ -7,13 +7,13 @@
     return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
   function fmtPx(v, ticker = '') {
-    if (!Number.isFinite(Number(v)) || Number(v) <= 0) return '—';
+    if (!Number.isFinite(Number(v)) || Number(v) <= 0) return '--';
     const n = Number(v);
     const prefix = NO_USD_PREFIX.has(String(ticker || '').toUpperCase()) ? '' : '$';
     return `${prefix}${n.toLocaleString('en-US', { minimumFractionDigits: n >= 10 ? 2 : 3, maximumFractionDigits: n >= 10 ? 2 : 4 })}`;
   }
   function fmtPct(v) {
-    if (!Number.isFinite(Number(v))) return '—';
+    if (!Number.isFinite(Number(v))) return '--';
     return `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`;
   }
   function fmtCompact(v) {
@@ -43,14 +43,14 @@
     SMSN: { sector: 'Technology', industry: 'Memory Semiconductors & Consumer Electronics', country: 'South Korea', exchange: 'KRX', ceo: 'Jun Young-hyun', description: 'Samsung Electronics is a global leader in DRAM/NAND memory, smartphone hardware (Galaxy), displays, and contract semiconductor foundry.', keyDrivers: ['HBM (High-Bandwidth Memory) qualification and AI datacenter share', 'DRAM & NAND memory pricing cycle and wafer inventory levels', 'Foundry yield competitiveness at 2nm/3nm nodes', 'KRW/USD exchange rate and smartphone margins'] },
     SKHX: { sector: 'Technology', industry: 'AI Memory (HBM & DRAM)', country: 'South Korea', exchange: 'KRX', ceo: 'Kwak Noh-jung', description: 'SK Hynix is the leading supplier of High-Bandwidth Memory (HBM3E/HBM4) paired with leading AI accelerators, alongside enterprise DRAM and NAND.', keyDrivers: ['HBM supply contracts and pricing power with AI GPU leaders', 'Next-generation HBM4 yield ramp and capex intensity', 'Conventional DRAM and enterprise SSD demand cycles', 'South Korea semiconductor export trends'] },
     CATL: { sector: 'Industrials', industry: 'EV & Energy Storage Batteries', country: 'China', exchange: 'SZSE', ceo: 'Robin Zeng', description: 'Contemporary Amperex Technology (CATL) is the world’s largest lithium-ion battery manufacturer for electric vehicles and utility-scale energy storage.', keyDrivers: ['Global EV battery market share across China and Europe', 'Utility-scale energy storage system (ESS) shipment growth', 'Lithium carbonate input cost trends and gross margin per GWh', 'Next-generation sodium-ion and solid-state battery commercialization'] },
-    SP500: { sector: 'Broad Market Index', industry: 'US Large-Cap Equities (500 Companies)', country: 'United States', exchange: 'Index Benchmark', ceo: 'S&P Dow Jones Indices', description: 'The S&P 500 tracks 500 leading US publicly traded companies weighted by float-adjusted market capitalization — the primary global equity performance benchmark.', keyDrivers: ['US corporate earnings growth and profit margins', 'Federal Reserve interest rate trajectory and inflation data', 'Mega-cap technology concentration vs. broader sector breadth', 'Global liquidity and Treasury yield movements'] },
+    SP500: { sector: 'Broad Market Index', industry: 'US Large-Cap Equities (500 Companies)', country: 'United States', exchange: 'Index Benchmark', ceo: 'S&P Dow Jones Indices', description: 'The S&P 500 tracks 500 leading US publicly traded companies weighted by float-adjusted market capitalization, serving as the primary global equity benchmark.', keyDrivers: ['US corporate earnings growth and profit margins', 'Federal Reserve interest rate trajectory and inflation data', 'Mega-cap technology concentration vs. broader sector breadth', 'Global liquidity and Treasury yield movements'] },
     USA100: { sector: 'Broad Market Index', industry: 'US Large-Cap Technology & Growth (100 Companies)', country: 'United States', exchange: 'NASDAQ Index', description: 'Tracks the 100 largest non-financial companies listed on NASDAQ, heavily weighted toward mega-cap technology, semiconductors, and cloud software.', keyDrivers: ['Mega-cap tech earnings beats and AI capex trajectories', 'Long-duration equity sensitivity to 10-year US Treasury yields', 'Semiconductor and software sector rotation', 'Index concentration among top 10 constituents'] },
     JP225: { sector: 'Asia-Pacific Index', industry: 'Japanese Blue-Chip Equities (225 Companies)', country: 'Japan', exchange: 'Tokyo Stock Exchange', description: 'The Nikkei 225 is a price-weighted index of 225 leading Japanese equities across exporters, robotics, semiconductors, and financials.', keyDrivers: ['USD/JPY currency moves impacting Japanese exporter earnings', 'Bank of Japan interest rate normalization policy', 'Tokyo Stock Exchange corporate governance & buyback reforms', 'Global industrial and semiconductor capital spending'] },
     KR200: { sector: 'Asia-Pacific Index', industry: 'South Korean Large-Cap Equities (200 Companies)', country: 'South Korea', exchange: 'Korea Exchange', description: 'The KOSPI 200 tracks the 200 largest South Korean stocks, heavily anchored by memory semiconductors (Samsung, SK Hynix), autos, and battery supply chains.', keyDrivers: ['Global HBM and memory semiconductor export cycles', 'KRW/USD exchange rate and foreign institutional flows', 'Corporate Value-Up governance reforms in Korea', 'Global EV and industrial export demand'] },
     KWEB: { sector: 'Asia-Pacific ETF', industry: 'China Internet & E-Commerce Basket', country: 'China', exchange: 'NYSE Arca', description: 'Tracks overseas-listed Chinese internet leaders including Tencent, Alibaba, PDD, Meituan, JD.com, and Baidu.', keyDrivers: ['China domestic consumption & fiscal/monetary stimulus signals', 'Platform e-commerce competition and take-rate stabilization', 'Cloud & domestic AI monetization across Chinese tech leaders', 'Global emerging-market allocation flows and USD/CNH moves'] },
     GOLD: { sector: 'Macro & Commodities', industry: 'Precious Metals Spot Benchmark', country: 'Global', exchange: '24/7 Spot Benchmark', description: 'Gold serves as a global monetary reserve asset, inflation hedge, and geopolitical safe haven actively traded across Asian, European, and US sessions.', keyDrivers: ['US real interest rates (TIPS yields) and Federal Reserve policy', 'Central bank physical reserve accumulation (especially APAC/EM)', 'US Dollar Index (DXY) strength or weakness', 'Geopolitical risk and sovereign fiscal deficits'] },
     CL: { sector: 'Macro & Commodities', industry: 'WTI Crude Oil Benchmark', country: 'Global', exchange: '24/7 Energy Benchmark', description: 'West Texas Intermediate (WTI) crude oil is a primary global energy pricing benchmark sensitive to supply quotas, inventories, and industrial growth.', keyDrivers: ['OPEC+ production quotas and spare capacity decisions', 'US shale output and weekly EIA crude inventory builds/draws', 'Global manufacturing PMI and China/India refinery demand', 'Middle East & shipping-lane geopolitical supply risks'] },
-    JPY: { sector: 'Macro & FX', industry: 'USD / JPY Currency Pair', country: 'Japan / Global', exchange: '24/7 FX Benchmark', description: 'USD/JPY measures Japanese Yen per US Dollar — a pivotal macro barometer for Asia-Pacific equities, carry trades, and global liquidity.', keyDrivers: ['US–Japan 10-year sovereign yield spread', 'Bank of Japan monetary policy shifts and FX intervention risk', 'Global carry-trade positioning and risk-off unwinds', 'Japan wage growth and domestic inflation prints'] },
+    JPY: { sector: 'Macro & FX', industry: 'USD / JPY Currency Pair', country: 'Japan / Global', exchange: '24/7 FX Benchmark', description: 'USD/JPY measures Japanese Yen per US Dollar, a key macro indicator for Asia-Pacific equities, carry trades, and global liquidity.', keyDrivers: ['US-Japan 10-year sovereign yield spread', 'Bank of Japan monetary policy shifts and FX intervention risk', 'Global carry-trade positioning and risk-off unwinds', 'Japan wage growth and domestic inflation prints'] },
     OPENAI: { sector: 'Private Benchmark', industry: 'Frontier AI Research & Enterprise Models', country: 'United States', exchange: '24/7 Private Valuation Index', description: 'Simulated educational benchmark tracking secondary-market valuation sentiment for OpenAI (ChatGPT, enterprise APIs, and frontier reasoning models).', keyDrivers: ['Annualized recurring revenue (ARR) across consumer & enterprise tiers', 'Compute infrastructure scaling and inference cost reductions', 'Competitive pace against rival frontier AI labs', 'Corporate restructuring and private funding round valuations'] },
     SPACEX: { sector: 'Private Benchmark', industry: 'Aerospace & Satellite Broadband (Starlink)', country: 'United States', exchange: '24/7 Private Valuation Index', description: 'Simulated educational benchmark tracking secondary-market valuation sentiment for SpaceX (Falcon launch cadence, Starlink broadband, and Starship).', keyDrivers: ['Starlink global subscriber growth and enterprise/aviation contracts', 'Starship orbital test milestones and payload cost per kg', 'Government & commercial launch backlog market share', 'Tender-offer secondary valuation benchmarks'] },
     ANTHROPIC: { sector: 'Private Benchmark', industry: 'Frontier AI Safety & Enterprise Models', country: 'United States', exchange: '24/7 Private Valuation Index', description: 'Simulated educational benchmark tracking secondary-market valuation sentiment for Anthropic (Claude model family and enterprise coding/agent APIs).', keyDrivers: ['Enterprise API and coding-assistant revenue growth', 'Strategic cloud partnerships (AWS Bedrock, Google Cloud Vertex)', 'Model benchmark leadership and inference efficiency', 'Private funding round valuations and compute commitments'] },
@@ -145,8 +145,8 @@
       ['Open Interest', fmtCompact(market.openInterestUsd || market.dayNtlVlm * 0.3), 'Active contract depth'],
       ['1h Funding Rate', `${(Number(market.funding || 0) * 100).toFixed(4)}%`, `Ann: ${annFund}% (${Number(market.funding || 0) >= 0 ? 'Longs pay' : 'Shorts pay'})`],
       ['Game Max Leverage', `${gameMaxLev}×`, `Asset max: ${market.maxLeverage || 10}×`],
-      ['Chart Window Return', retWindow != null ? fmtPct(retWindow) : '—', `${candles?.length || 0} bars analyzed`],
-      ['Realized Volatility', volAnn != null ? `${volAnn.toFixed(1)}%` : '—', 'Annualized (bar-adjusted)'],
+      ['Chart Window Return', retWindow != null ? fmtPct(retWindow) : '--', `${candles?.length || 0} bars analyzed`],
+      ['Realized Volatility', volAnn != null ? `${volAnn.toFixed(1)}%` : '--', 'Annualized (bar-adjusted)'],
     ]
       .map(([k, v, sub]) => `<div class="val-card"><span>${esc(k)}</span><strong>${esc(v)}</strong><small>${esc(sub)}</small></div>`)
       .join('');
@@ -161,9 +161,9 @@
 
     document.getElementById('insDesc').textContent = profile.description || '';
     const metaPairs = [
-      ['Sector', profile.sector || '—'],
-      ['Industry', profile.industry || '—'],
-      ['Region / Country', profile.country || '—'],
+      ['Sector', profile.sector || '--'],
+      ['Industry', profile.industry || '--'],
+      ['Region / Country', profile.country || '--'],
       ['Reference Exchange', profile.exchange || '24/7 Feed'],
       ...(profile.ceo ? [['Leadership', profile.ceo]] : []),
     ];

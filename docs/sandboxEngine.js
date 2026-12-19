@@ -77,13 +77,13 @@
     EUR: { name: 'EUR / USD', cat: 'macro', region: 'global' },
     GBP: { name: 'GBP / USD', cat: 'macro', region: 'global' },
     JPY: { name: 'USD / JPY', cat: 'macro', region: 'asia' },
+    SPACEX: { name: 'SpaceX (NASDAQ: SPCX)', cat: 'stock', region: 'global' },
+    ANTHROPIC: { name: 'Anthropic (NASDAQ: ANT)', cat: 'stock', region: 'global' },
+    CBRS: { name: 'Cerebras Systems (NASDAQ)', cat: 'stock', region: 'global' },
     UNITREE: { name: 'Unitree Robotics (688836.SS)', cat: 'stock', region: 'asia' },
     MINIMAX: { name: 'MiniMax Group (00100.HK)', cat: 'stock', region: 'asia' },
     ZHIPU: { name: 'Zhipu AI / Z.AI (2513.HK)', cat: 'stock', region: 'asia' },
-    CBRS: { name: 'Cerebras Systems', cat: 'stock', region: 'us' },
     OPENAI: { name: 'OpenAI (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-    SPACEX: { name: 'SpaceX (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-    ANTHROPIC: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
   };
 
   function uid(p) {

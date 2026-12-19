@@ -191,20 +191,20 @@ const CURATED_ASSETS = {
   '10Y': { name: 'US 10Y Treasury Yield', cat: 'macro', region: 'global' },
   '2Y': { name: 'US 2Y Treasury Yield', cat: 'macro', region: 'global' },
   '30Y': { name: 'US 30Y Treasury Yield', cat: 'macro', region: 'global' },
-  // 2026 Listed AI & Robotics Equities (Post-IPO)
+  // 2026 Listed AI, Aerospace & Robotics Equities (Post-IPO)
+  SPACEX: { name: 'SpaceX (NASDAQ: SPCX)', cat: 'stock', region: 'global' },
+  SPCX: { name: 'SpaceX (NASDAQ: SPCX)', cat: 'stock', region: 'global' },
+  ANTHROPIC: { name: 'Anthropic (NASDAQ: ANT)', cat: 'stock', region: 'global' },
+  ANTH: { name: 'Anthropic (NASDAQ: ANT)', cat: 'stock', region: 'global' },
+  ANT: { name: 'Anthropic (NASDAQ: ANT)', cat: 'stock', region: 'global' },
+  CBRS: { name: 'Cerebras Systems (NASDAQ)', cat: 'stock', region: 'global' },
   UNITREE: { name: 'Unitree Robotics (688836.SS)', cat: 'stock', region: 'asia' },
   MINIMAX: { name: 'MiniMax Group (00100.HK)', cat: 'stock', region: 'asia' },
   ZHIPU: { name: 'Zhipu AI / Z.AI (2513.HK)', cat: 'stock', region: 'asia' },
-  CBRS: { name: 'Cerebras Systems', cat: 'stock', region: 'us' },
   // Pre-IPO / Private Valuation Benchmarks (opt-in only, unchecked by default)
   OPENAI: { name: 'OpenAI (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
   OAI: { name: 'OpenAI (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  SPACEX: { name: 'SpaceX (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  SPCX: { name: 'SpaceX (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  ANTHROPIC: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  ANTH: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  ANT: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  OURA: { name: 'Oura Health (Benchmark)', cat: 'preipo', region: 'global' },
+  OURA: { name: 'Oura Health (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
 };
 
 const STEP_SPLIT_FACTORS = [4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 50];

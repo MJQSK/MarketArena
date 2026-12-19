@@ -191,6 +191,11 @@ const CURATED_ASSETS = {
   '10Y': { name: 'US 10Y Treasury Yield', cat: 'macro', region: 'global' },
   '2Y': { name: 'US 2Y Treasury Yield', cat: 'macro', region: 'global' },
   '30Y': { name: 'US 30Y Treasury Yield', cat: 'macro', region: 'global' },
+  // 2026 Listed AI & Robotics Equities (Post-IPO)
+  UNITREE: { name: 'Unitree Robotics (688836.SS)', cat: 'stock', region: 'asia' },
+  MINIMAX: { name: 'MiniMax Group (00100.HK)', cat: 'stock', region: 'asia' },
+  ZHIPU: { name: 'Zhipu AI / Z.AI (2513.HK)', cat: 'stock', region: 'asia' },
+  CBRS: { name: 'Cerebras Systems', cat: 'stock', region: 'us' },
   // Pre-IPO / Private Valuation Benchmarks (opt-in only, unchecked by default)
   OPENAI: { name: 'OpenAI (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
   OAI: { name: 'OpenAI (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
@@ -199,11 +204,7 @@ const CURATED_ASSETS = {
   ANTHROPIC: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
   ANTH: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
   ANT: { name: 'Anthropic (Pre-IPO Benchmark)', cat: 'preipo', region: 'global' },
-  CBRS: { name: 'Cerebras Systems (Benchmark)', cat: 'preipo', region: 'global' },
-  UNITREE: { name: 'Unitree Robotics (Benchmark)', cat: 'preipo', region: 'asia' },
   OURA: { name: 'Oura Health (Benchmark)', cat: 'preipo', region: 'global' },
-  MINIMAX: { name: 'MiniMax AI (Benchmark)', cat: 'preipo', region: 'asia' },
-  ZHIPU: { name: 'Zhipu AI (Benchmark)', cat: 'preipo', region: 'asia' },
 };
 
 const STEP_SPLIT_FACTORS = [4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 50];

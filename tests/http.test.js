@@ -107,6 +107,19 @@ async function run() {
     const csv = await req('GET', `/api/games/${privGame.data.game.id}/host/export.csv`, null, login.data.token);
     assert.ok(String(csv.data).includes('Outsider'));
 
+    // Round-3: Host cannot reopen an expired game, and malformed participantId returns clean 400 (no SQLite error leak)
+    const badReset = await req('POST', `/api/games/${privGame.data.game.id}/host/reset-participant`, { participantId: { bad: true } }, login.data.token);
+    assert.equal(badReset.status, 400);
+    assert.ok(!/SQLITE|TypeError/i.test(String(badReset.data?.error || '')), 'Malformed participantId must not leak SQLite/TypeError');
+    const endedEarly = await req('PATCH', `/api/games/${privGame.data.game.id}/host/status`, { status: 'ended' }, login.data.token);
+    assert.equal(endedEarly.ok, true);
+    const resumed = await req('PATCH', `/api/games/${privGame.data.game.id}/host/status`, { status: 'active' }, login.data.token);
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.data.game.benchmarkEndPx, null, 'Resuming an early-ended game must clear stale benchmarkEndPx');
+    app.db.prepare('UPDATE games SET end_at = ? WHERE id = ?').run(Date.now() - 10_000, privGame.data.game.id);
+    const reopenExpired = await req('PATCH', `/api/games/${privGame.data.game.id}/host/status`, { status: 'active' }, login.data.token);
+    assert.equal(reopenExpired.status, 400, 'Reopening a game whose scheduled end_at has passed must be rejected with 400');
+
     const delGame = await req('DELETE', `/api/games/${privGame.data.game.id}/host`, null, login.data.token);
     assert.equal(delGame.ok, true);
     const delUser = await req('DELETE', '/api/auth/me', null, outsider.data.token);

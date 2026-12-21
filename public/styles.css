@@ -134,7 +134,7 @@ html, body {
   cursor: pointer;
 }
 
-/* Always-Visible Live Portfolio & Rank Banner in Titlebar (HyperStocks Signature) */
+/* Always-Visible Live Portfolio & Rank Banner in Titlebar */
 .portfolio-banner {
   display: inline-flex;
   align-items: center;
@@ -272,7 +272,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
   overflow: hidden;
 }
 
-/* Left Persistent Watchlist & 24/7 Explorer Sidebar (HyperStocks Pattern) */
+/* Left Persistent Watchlist & 24/7 Explorer Sidebar */
 .sidebar {
   width: 248px;
   min-width: 248px;
@@ -398,6 +398,14 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 .mkt-chg { font-size: 10px; font-weight: 600; }
 
 /* ==================== STAGE CONTAINER ==================== */
+.workspace-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .stage {
   flex: 1;
   min-width: 0;
@@ -443,7 +451,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 .metric-label { font-size: 9.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .metric-val { font-size: 11.5px; font-weight: 700; font-family: var(--font-mono); }
 
-/* Chart Toolbar (TradingView / HyperStocks Style) */
+/* Chart Toolbar */
 .chart-toolbar {
   display: flex;
   align-items: center;
@@ -518,10 +526,11 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
   padding: 0 5px; font-size: 10px; font-family: var(--font-mono); color: var(--text-sec);
 }
 .draw-pop-footer {
-  display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; padding-top: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 10px; padding-top: 8px;
   border-top: 1px solid var(--border); font-size: 11px; color: var(--text-sec);
 }
 .draw-pop-footer label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.draw-pop-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
 .compare-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
 .cmp-chip {
@@ -712,7 +721,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
   font-size: 13px; font-weight: 800; color: var(--text);
 }
 
-/* Docked Paper-Perp Order Ticket */
+/* Docked Paper Order Ticket */
 .order-ticket {
   width: 312px;
   min-width: 312px;
@@ -744,7 +753,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 .seg3-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .field-group { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.field-group label { font-size: 11px; font-weight: 600; color: var(--text-sec); }
+.field-group label, .field-group-label { font-size: 11px; font-weight: 600; color: var(--text-sec); }
 .label-row { display: flex; align-items: center; justify-content: space-between; }
 .field-group input, .field-group select, .field-group textarea {
   width: 100%; background: var(--bg-elevated); border: 1px solid var(--border-strong);
@@ -802,7 +811,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 }
 .grid-pane-chart { flex: 1; min-height: 0; position: relative; }
 
-/* ==================== CARDS, BADGES & BENTO ANALYTICS ==================== */
+/* ==================== CARDS, BADGES & ANALYTICS ==================== */
 .card {
   background: var(--bg-panel);
   border: 1px solid var(--border);
@@ -858,7 +867,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 .kpi-val { font-size: 19px; font-weight: 800; font-family: var(--font-mono); letter-spacing: -0.02em; }
 .kpi-sub { font-size: 11px; color: var(--text-sec); font-family: var(--font-mono); }
 
-/* Portfolio Bento Row (HyperStocks Signature) */
+/* Portfolio Analytics Row */
 .bento-grid {
   display: grid;
   grid-template-columns: 1.55fr 1fr;
@@ -882,7 +891,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 .pnl-bar-fill { height: 100%; border-radius: 999px; }
 .pnl-bar-val { width: 82px; text-align: right; font-family: var(--font-mono); font-weight: 700; }
 
-/* Insights Stage (HyperStocks Signature) */
+/* Insights Stage */
 .val-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .val-card {
   background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 9px;
@@ -904,7 +913,7 @@ body.color-asia .btn-short { background: var(--bear); color: #041710; }
 .ins-desc { font-size: 12.5px; color: #cbd5e1; line-height: 1.55; margin-bottom: 10px; }
 .ins-meta-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 
-/* Trading Calculator Suite (HyperStocks Signature) */
+/* Trading Calculator Suite */
 .calc-mode-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .calc-tab-btn {
   background: var(--bg-panel); border: 1px solid var(--border); border-radius: 9px;

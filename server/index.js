@@ -217,6 +217,9 @@ function readJsonBody(req, maxBytes = 256_000) {
       }
     });
     req.on('error', (err) => done(reject, err));
+    req.on('close', () => {
+      if (!req.complete) done(reject, new HttpError(400, 'Request aborted.'));
+    });
   });
 }
 
@@ -346,6 +349,36 @@ function createAppServer(options = {}) {
     return Boolean(db.prepare('SELECT 1 FROM participants WHERE game_id = ? AND user_id = ?').get(gameId, userId));
   }
 
+  function sanitizeEngineEventsForUser(userId, events) {
+    const gameCache = new Map();
+    const partCache = new Map();
+    const out = [];
+    for (const ev of events) {
+      if (!ev || !ev.gameId) continue;
+      let g = gameCache.get(ev.gameId);
+      if (g === undefined) {
+        g = db.prepare('SELECT creator_id, portfolio_visibility FROM games WHERE id = ?').get(ev.gameId) || null;
+        gameCache.set(ev.gameId, g);
+      }
+      if (!g) continue;
+      let myPartId = partCache.get(ev.gameId);
+      if (myPartId === undefined) {
+        const p = db.prepare('SELECT id FROM participants WHERE game_id = ? AND user_id = ?').get(ev.gameId, userId);
+        myPartId = p ? p.id : null;
+        partCache.set(ev.gameId, myPartId);
+      }
+      const isHost = g.creator_id === userId;
+      if (!isHost && !myPartId) continue;
+      const canSeeDetails = isHost || g.portfolio_visibility === 'visible' || (ev.participantId && ev.participantId === myPartId);
+      if (canSeeDetails) {
+        out.push(ev);
+      } else {
+        out.push({ type: 'game_update', gameId: ev.gameId });
+      }
+    }
+    return out;
+  }
+
   function broadcastSse(eventName, payload, { gameId = null, events = null } = {}) {
     for (const client of sseClients) {
       try {
@@ -364,7 +397,7 @@ function createAppServer(options = {}) {
           continue;
         }
         if (Array.isArray(events)) {
-          const scoped = events.filter((ev) => ev.gameId && userCanSeeGame(client.userId, ev.gameId));
+          const scoped = sanitizeEngineEventsForUser(client.userId, events);
           if (scoped.length === 0) continue;
           client.res.write(`event: ${eventName}\ndata: ${JSON.stringify({ events: scoped, ts: payload.ts })}\n\n`);
           continue;
@@ -684,10 +717,18 @@ function createAppServer(options = {}) {
               const trades = db
                 .prepare('SELECT * FROM trades WHERE participant_id = ? ORDER BY created_at DESC LIMIT 120')
                 .all(myPart.id);
-              const snapshots = db
-                .prepare('SELECT equity, cash_balance, unrealized_pnl, benchmark_px, recorded_at FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at DESC LIMIT 600')
-                .all(myPart.id)
-                .reverse();
+              const allSnapshots = db
+                .prepare('SELECT equity, cash_balance, unrealized_pnl, benchmark_px, recorded_at FROM equity_snapshots WHERE participant_id = ? ORDER BY recorded_at ASC, id ASC')
+                .all(myPart.id);
+              let snapshots = allSnapshots;
+              if (allSnapshots.length > 600) {
+                const sampled = [];
+                const stride = (allSnapshots.length - 1) / 599;
+                for (let i = 0; i < 600; i++) {
+                  sampled.push(allSnapshots[Math.min(allSnapshots.length - 1, Math.round(i * stride))]);
+                }
+                snapshots = sampled;
+              }
               const fundingLogs = db
                 .prepare('SELECT * FROM funding_logs WHERE participant_id = ? ORDER BY applied_at DESC LIMIT 40')
                 .all(myPart.id);
@@ -802,7 +843,10 @@ function createAppServer(options = {}) {
                 if (body.status === 'ended') {
                   updatedGame = engine.freezeEndedGame(db, gameRow, marketRelay);
                 } else {
-                  db.prepare('UPDATE games SET status = ? WHERE id = ?').run(body.status, gameId);
+                  if (Date.now() >= Number(gameRow.end_at)) {
+                    return sendJson(req, res, 400, { error: 'Cannot reopen a competition whose scheduled end time has already passed.' });
+                  }
+                  db.prepare('UPDATE games SET status = ?, benchmark_end_px = NULL WHERE id = ?').run(body.status, gameId);
                   updatedGame = engine.formatGame(db.prepare('SELECT * FROM games WHERE id = ?').get(gameId));
                 }
                 return sendJson(req, res, 200, { game: updatedGame });
@@ -810,7 +854,10 @@ function createAppServer(options = {}) {
 
               if (req.method === 'POST' && sub === 'host/reset-participant') {
                 const body = await readJsonBody(req);
-                engine.resetParticipantAccount(db, gameId, body.participantId, marketRelay);
+                if (typeof body.participantId !== 'string' || !body.participantId.trim()) {
+                  return sendJson(req, res, 400, { error: 'participantId is required.' });
+                }
+                engine.resetParticipantAccount(db, gameId, body.participantId.trim(), marketRelay);
                 return sendJson(req, res, 200, { ok: true });
               }
 
@@ -828,7 +875,14 @@ function createAppServer(options = {}) {
 
           return sendJson(req, res, 404, { error: 'API endpoint not found.' });
         } catch (err) {
-          const status = err instanceof HttpError ? err.status : 400;
+          const isInternalErr =
+            !(err instanceof HttpError) &&
+            (err instanceof TypeError ||
+              err instanceof RangeError ||
+              err instanceof ReferenceError ||
+              /^ERR_SQLITE/i.test(String(err?.code || '')) ||
+              /SQLITE_/i.test(String(err?.message || '')));
+          const status = err instanceof HttpError ? err.status : isInternalErr ? 500 : 400;
           if (status >= 500) console.error('[API 500]', err);
           return sendJson(req, res, status, { error: status >= 500 ? 'Internal server error.' : (err.message || 'Request failed.') });
         }

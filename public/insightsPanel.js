@@ -1,16 +1,14 @@
 /* MarketArena v2.0 | Live Stock Insights, Valuation & 24/7 Microstructure Stage
    Zero crypto-exchange branding; accurate timeframe-adjusted volatility + curated classroom profiles */
 (function (global) {
-  const NO_USD_PREFIX = new Set(['JPY', 'JP225', 'JPN225', 'KR200', 'NIFTY']);
-
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
   function fmtPx(v, ticker = '') {
-    if (!Number.isFinite(Number(v)) || Number(v) <= 0) return '--';
     const n = Number(v);
-    const prefix = NO_USD_PREFIX.has(String(ticker || '').toUpperCase()) ? '' : '$';
-    return `${prefix}${n.toLocaleString('en-US', { minimumFractionDigits: n >= 10 ? 2 : 3, maximumFractionDigits: n >= 10 ? 2 : 4 })}`;
+    if (!Number.isFinite(n) || n <= 0) return '--';
+    if (global.HS?.formatAssetValue) return global.HS.formatAssetValue(n, ticker);
+    return `$${n.toLocaleString('en-US', { minimumFractionDigits: n >= 10 ? 2 : 3, maximumFractionDigits: n >= 10 ? 2 : 4 })}`;
   }
   function fmtPct(v) {
     if (!Number.isFinite(Number(v))) return '--';
@@ -92,7 +90,8 @@
     const chgEl = document.getElementById('insLiveChg');
     if (pxEl) pxEl.textContent = fmtPx(market.price, ticker);
     if (chgEl) {
-      chgEl.textContent = `${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(2)} (${fmtPct(market.change24hPct)})`;
+      const chgDec = market.price < 10 ? 4 : 2;
+      chgEl.textContent = `${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(chgDec)} (${fmtPct(market.change24hPct)})`;
       chgEl.className = `big-change ${market.change24hPct >= 0 ? 'pos-val' : 'neg-val'}`;
     }
   }

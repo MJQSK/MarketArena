@@ -8,9 +8,16 @@
     const s = v < 0 ? '-' : sign && v > 0 ? '+' : '';
     return `${s}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
-  function fmtPx(v) {
-    if (!Number.isFinite(v) || v <= 0) return '--';
-    return `$${v.toLocaleString('en-US', { minimumFractionDigits: v >= 10 ? 2 : 3, maximumFractionDigits: v >= 10 ? 2 : 4 })}`;
+  function fmtPx(v, ticker = '') {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return '--';
+    if (global.HS?.formatAssetValue) return global.HS.formatAssetValue(n, ticker);
+    return `$${n.toLocaleString('en-US', { minimumFractionDigits: n >= 10 ? 2 : 3, maximumFractionDigits: n >= 10 ? 2 : 4 })}`;
+  }
+  function fmtInputPx(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    return n.toFixed(n < 10 ? 4 : 2);
   }
   function fmtSh(v) {
     if (!Number.isFinite(v)) return '--';
@@ -49,7 +56,11 @@
 
       document.querySelectorAll('#stage-tools input, #stage-tools select').forEach((el) => {
         el.addEventListener('input', () => this.recalculate());
-        el.addEventListener('change', () => this.recalculate());
+        el.addEventListener('change', () => {
+          if (el.id === 'cRiskSide') this._flipRiskTargetsForSide(el.value);
+          if (el.id === 'cTgtSide') this._flipTargetExitForSide(el.value);
+          this.recalculate();
+        });
       });
 
       document.getElementById('btnCalcRiskSend')?.addEventListener('click', () => {
@@ -86,22 +97,53 @@
       return Math.max(1, Math.min(gMax, mMax));
     }
 
+    _flipRiskTargetsForSide(side) {
+      const eEl = document.getElementById('cRiskEntry');
+      const sEl = document.getElementById('cRiskStop');
+      const tEl = document.getElementById('cRiskTarget');
+      const E = Number(eEl?.value);
+      if (!Number.isFinite(E) || E <= 0) return;
+      const S = Number(sEl?.value);
+      const T = Number(tEl?.value);
+      const isShort = side === 'short';
+      if (sEl && (!Number.isFinite(S) || (isShort ? S <= E : S >= E))) {
+        sEl.value = fmtInputPx(isShort ? E * 1.05 : E * 0.95);
+      }
+      if (tEl && Number.isFinite(T) && T > 0 && (isShort ? T >= E : T <= E)) {
+        tEl.value = fmtInputPx(isShort ? E * 0.88 : E * 1.12);
+      }
+    }
+
+    _flipTargetExitForSide(side) {
+      const eEl = document.getElementById('cTgtEntry');
+      const tEl = document.getElementById('cTgtTarget');
+      const E = Number(eEl?.value);
+      if (!Number.isFinite(E) || E <= 0 || !tEl) return;
+      const T = Number(tEl.value);
+      const isShort = side === 'short';
+      if (!Number.isFinite(T) || (isShort ? T >= E : T <= E)) {
+        tEl.value = fmtInputPx(isShort ? E * 0.85 : E * 1.15);
+      }
+    }
+
     syncFromContext(forcePrice = false) {
       const m = this.getSelectedMarket?.();
       const acct = this.getAccount?.();
       const game = this.getGame?.();
       const px = m ? m.price : 150;
+      const tk = m?.ticker || '';
       const eq = acct ? acct.equity : (game ? game.startingCash : 100000);
       const feeBps = game ? game.feeBps : 5;
       const maxLev = this._maxAllowedLev();
       const riskSide = document.getElementById('cRiskSide')?.value || 'long';
+      const tgtSide = document.getElementById('cTgtSide')?.value || 'long';
 
       const setIfEmpty = (id, val) => {
         const el = document.getElementById(id);
         if (el && (forcePrice || !el.value)) el.value = val;
       };
       const label = document.getElementById('toolsActiveSymbol');
-      if (label && m) label.textContent = `${m.ticker} · ${fmtPx(m.price)} · Max Game Lev ${maxLev}×`;
+      if (label && m) label.textContent = `${m.ticker} · ${fmtPx(m.price, tk)} · Max Game Lev ${maxLev}×`;
 
       ['cRiskLev', 'cCashLev', 'cTgtLev'].forEach((id) => {
         const el = document.getElementById(id);
@@ -110,19 +152,20 @@
         if (Number(el.value) > maxLev) el.value = String(maxLev);
       });
 
-      setIfEmpty('cCashPx', px.toFixed(2));
+      setIfEmpty('cCashPx', fmtInputPx(px));
       setIfEmpty('cCashFee', String(feeBps));
       setIfEmpty('cRiskAcct', Math.round(eq));
-      setIfEmpty('cRiskEntry', px.toFixed(2));
-      setIfEmpty('cRiskStop', (riskSide === 'short' ? px * 1.05 : px * 0.95).toFixed(2));
-      setIfEmpty('cRiskTarget', (riskSide === 'short' ? px * 0.88 : px * 1.12).toFixed(2));
-      setIfEmpty('cDcaBuyPx', px.toFixed(2));
-      setIfEmpty('cDcaCurAvg', (px * 1.08).toFixed(2));
-      setIfEmpty('cTgtEntry', px.toFixed(2));
-      setIfEmpty('cTgtTarget', (px * 1.15).toFixed(2));
-      setIfEmpty('cSwapBuyPx', px.toFixed(2));
-      const sp = this.getMarket?.('AAPL') || this.getMarket?.('BABA');
-      setIfEmpty('cSwapSellPx', sp ? sp.price.toFixed(2) : (px * 1.2).toFixed(2));
+      setIfEmpty('cRiskEntry', fmtInputPx(px));
+      setIfEmpty('cRiskStop', fmtInputPx(riskSide === 'short' ? px * 1.05 : px * 0.95));
+      setIfEmpty('cRiskTarget', fmtInputPx(riskSide === 'short' ? px * 0.88 : px * 1.12));
+      setIfEmpty('cDcaBuyPx', fmtInputPx(px));
+      setIfEmpty('cDcaCurAvg', fmtInputPx(px * 1.08));
+      setIfEmpty('cTgtEntry', fmtInputPx(px));
+      setIfEmpty('cTgtTarget', fmtInputPx(tgtSide === 'short' ? px * 0.85 : px * 1.15));
+      setIfEmpty('cSwapBuyPx', fmtInputPx(px));
+      const altTicker = tk.toUpperCase() === 'AAPL' ? 'MSFT' : 'AAPL';
+      const sp = this.getMarket?.(altTicker) || this.getMarket?.('BABA');
+      setIfEmpty('cSwapSellPx', sp ? fmtInputPx(sp.price) : fmtInputPx(px * 1.2));
     }
 
     _computeCash() {
@@ -170,6 +213,7 @@
     }
 
     recalculate() {
+      const tk = this.getSelectedMarket?.()?.ticker || '';
       // 1. Risk & Position Sizer
       const rOut = document.getElementById('cRiskOut');
       if (rOut) {
@@ -186,7 +230,7 @@
               <div class="calc-stat"><span>Margin Needed (${r.leverage}×)</span><strong class="cyan-text">${fmtMoney(r.marginNeeded)}</strong></div>
               <div class="calc-stat"><span>Reward : Risk Ratio</span><strong class="pos-val">${r.rr ? `1 : ${r.rr.toFixed(2)}` : '--'}</strong></div>
               <div class="calc-stat"><span>Est. Profit at Target</span><strong class="pos-val">${r.estProfit ? fmtMoney(r.estProfit, true) : '--'}</strong></div>
-              <div class="calc-stat"><span>Est. Isolated Liquidation</span><strong class="warn-text">${r.estLiq ? fmtPx(r.estLiq) : 'No Liq (1× Long)'}</strong></div>
+              <div class="calc-stat"><span>Est. Isolated Liquidation</span><strong class="warn-text">${r.estLiq ? fmtPx(r.estLiq, tk) : 'No Liq (1× Long)'}</strong></div>
               <div class="calc-stat"><span>Breakeven Win Rate</span><strong>${r.rr ? `${((1 / (1 + r.rr)) * 100).toFixed(1)}%` : '--'}</strong></div>
             </div>`;
         }
@@ -241,7 +285,7 @@
           const diffPct = ca > 0 ? ((newAvg - ca) / ca) * 100 : 0;
           const breakevenPct = ((newAvg - ap) / ap) * 100;
           dOut.innerHTML = `<div class="calc-out-grid">
-            <div class="calc-stat"><span>New Blended Avg Cost</span><strong class="accent-text">${fmtPx(newAvg)}</strong></div>
+            <div class="calc-stat"><span>New Blended Avg Cost</span><strong class="accent-text">${fmtPx(newAvg, tk)}</strong></div>
             <div class="calc-stat"><span>Avg Cost Reduction</span><strong class="${diffPct <= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(diffPct)}</strong></div>
             <div class="calc-stat"><span>Total Shares Held</span><strong>${fmtSh(cq + aq)}</strong></div>
             <div class="calc-stat"><span>Move Needed to Breakeven</span><strong>${fmtPct(breakevenPct)}</strong></div>
@@ -275,7 +319,7 @@
             const liq = (L > 1 || side === 'short') && (col + sp <= notional * mmr);
             const effPnl = liq ? Math.max(-col, sp) : sp;
             const sr = Math.max(-100, (effPnl / col) * 100);
-            return `<tr><td class="num">${fmtPct(pct)}</td><td class="num">${fmtPx(p)}</td><td class="num ${effPnl >= 0 ? 'pos-val' : 'neg-val'}">${liq ? `${fmtMoney(effPnl, true)} (LIQ)` : fmtMoney(effPnl, true)}</td><td class="num ${effPnl >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(sr)}</td></tr>`;
+            return `<tr><td class="num">${fmtPct(pct)}</td><td class="num">${fmtPx(p, tk)}</td><td class="num ${effPnl >= 0 ? 'pos-val' : 'neg-val'}">${liq ? `${fmtMoney(effPnl, true)} (LIQ)` : fmtMoney(effPnl, true)}</td><td class="num ${effPnl >= 0 ? 'pos-val' : 'neg-val'}">${fmtPct(sr)}</td></tr>`;
           }).join('');
           tOut.innerHTML = `
             <div class="calc-out-grid" style="margin-bottom:10px;">

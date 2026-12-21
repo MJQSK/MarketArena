@@ -31,6 +31,8 @@
   .mobile-markets-btn { display: inline-flex; }
 
   .workspace { flex-direction: column; overflow: visible; }
+  .workspace-main { overflow: visible; }
+  .sandbox-banner { flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 10px; }
   .sidebar {
     position: fixed; left: 0; top: 0; bottom: calc(54px + env(safe-area-inset-bottom, 0px)); z-index: 90;
     width: 290px; max-width: 86vw; box-shadow: 10px 0 40px rgba(0, 0, 0, 0.78);
@@ -69,8 +71,15 @@
   .bento-grid, .ins-two-col, .calc-two-col, .games-split { grid-template-columns: minmax(0, 1fr); }
   .calc-mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wizard-grid-2, .wizard-grid-3, .checkbox-grid, .legal-cols { grid-template-columns: 1fr; }
-  .popover-panel, #alertPopover, #comparePopover { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .popover-panel, #alertPopover, #comparePopover {
+    left: 8px; right: 8px; min-width: 0; max-width: none;
+    max-height: 70vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
   .pop-grid-2 { grid-template-columns: 1fr; }
+  .draw-pop-actions { width: 100%; margin-left: 0; padding-top: 4px; }
+  .inline-join-form { width: 100%; flex-wrap: wrap; }
+  .inline-join-form input { flex: 1 1 120px; min-width: 0; }
+  .banner-actions { width: 100%; flex-wrap: wrap; }
   .toast { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; max-width: none; text-align: center; }
   .tf-btn, .pill-btn, .pct-btn { min-height: 32px; padding: 5px 9px; }
   .range-btn { min-height: 28px; padding: 4px 7px; }

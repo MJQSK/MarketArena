@@ -161,56 +161,6 @@
     }
 
     async refreshLiveMarkets() {
-      if (!global.HS || !global.HS.fetchAllHip3Markets) {
-        this._startDemoTicks();
-        return this.listMarkets();
-      }
-      try {
-        // Fast 4-second timeout so Mainland China networks without external feed access never hang
-        const res = await Promise.race([
-          global.HS.fetchAllHip3Markets(),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
-        ]);
-        const markets = res?.markets || [];
-        if (markets.length > 0) {
-          const nextById = new Map();
-          const nextPrimary = new Map();
-          for (const raw of markets) {
-            const ticker = String(raw.ticker || '').toUpperCase();
-            const meta = CURATED_ASSETS[ticker];
-            if (!meta) continue; // strict non-crypto allowlist
-            if ((raw.dayNtlVlm || 0) < 100) continue;
-            const m = {
-              id: raw.id,
-              feedLabel: FEED_LABELS[meta.cat],
-              ticker,
-              companyName: meta.name,
-              category: meta.cat,
-              region: meta.region,
-              price: raw.price,
-              markPx: raw.markPx || raw.price,
-              oraclePx: raw.oraclePx || raw.price,
-              prevDayPx: raw.prevDayPx || raw.price,
-              change24h: raw.change24h || 0,
-              change24hPct: raw.change24hPct || 0,
-              dayNtlVlm: raw.dayNtlVlm || 0,
-              funding: raw.funding || 0,
-              maxLeverage: Math.min(20, raw.maxLeverage || 10),
-              isPrimary: false,
-            };
-            nextById.set(m.id, m);
-            const prev = nextPrimary.get(ticker);
-            if (!prev || m.dayNtlVlm > prev.dayNtlVlm) nextPrimary.set(ticker, m);
-          }
-          if (nextPrimary.size >= 10) {
-            for (const m of nextPrimary.values()) m.isPrimary = true;
-            this.marketsById = nextById;
-            this.primaryByTicker = nextPrimary;
-            this.mode = 'live';
-            return this.listMarkets();
-          }
-        }
-      } catch (_) {}
       this.mode = 'demo';
       this._startDemoTicks();
       return this.listMarkets();
@@ -358,6 +308,11 @@
 
     createGame(payload) {
       const now = Date.now();
+      const startAt = payload.startAt ? new Date(payload.startAt).getTime() : now;
+      const endAt = payload.endAt ? new Date(payload.endAt).getTime() : startAt + 14 * 24 * 3600_000;
+      if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt + 60_000) {
+        throw new Error('End date/time must be at least 1 minute after the start date/time.');
+      }
       const id = uid('gam');
       const startingCash = Math.max(1000, Number(payload.startingCash) || 100000);
       const marginEnabled = payload.marginEnabled !== false;
@@ -372,8 +327,8 @@
         creatorId: this.state.user.id,
         hostName: this.state.user.displayName,
         status: 'active',
-        startAt: payload.startAt ? new Date(payload.startAt).getTime() : now,
-        endAt: payload.endAt ? new Date(payload.endAt).getTime() : now + 14 * 24 * 3600_000,
+        startAt,
+        endAt,
         startingCash,
         marginEnabled,
         marginMode: payload.marginMode === 'cross' ? 'cross' : 'isolated',
@@ -519,6 +474,16 @@
       if (dd > a.maxDrawdownPct) a.maxDrawdownPct = dd;
       const totalReturnDollar = equity - game.startingCash;
       const totalReturnPct = (totalReturnDollar / game.startingCash) * 100;
+      const maxLev = game.marginEnabled ? game.maxLeverage : 1;
+      const freeCashForBuy =
+        game.marginMode === 'cross'
+          ? totalMaintenanceMargin > 0 && equity <= totalMaintenanceMargin
+            ? 0
+            : Math.min(Math.max(0, displayCash), Math.max(0, equity - marginUsed))
+          : Math.max(0, displayCash);
+      const buyingPower = freeCashForBuy * maxLev;
+      const marginUsagePct =
+        marginUsed <= 0 ? 0 : equity > 0 ? Math.min(100, (marginUsed / equity) * 100) : 100;
       return {
         game,
         account: {
@@ -529,8 +494,8 @@
           marginUsed,
           totalMaintenanceMargin,
           totalUnrealizedPnl: displayUnrealized,
-          buyingPower: Math.max(0, displayCash * (game.marginEnabled ? game.maxLeverage : 1)),
-          marginUsagePct: equity > 0 ? Math.min(100, (marginUsed / equity) * 100) : 0,
+          buyingPower,
+          marginUsagePct,
           effectiveLeverage: equity > 0 ? positions.reduce((s, p) => s + p.notional, 0) / equity : 0,
           totalReturnDollar,
           totalReturnPct,
@@ -898,7 +863,7 @@
           const hitSl = p.stopLoss != null && ((p.side === 'long' && px <= p.stopLoss) || (p.side === 'short' && px >= p.stopLoss));
           const hitTp = p.takeProfit != null && ((p.side === 'long' && px >= p.takeProfit) || (p.side === 'short' && px <= p.takeProfit));
           if (hitSl || hitTp) {
-            this._executeFill(game, a, m, { side: p.side === 'long' ? 'short' : 'long', qty: p.qty, leverage: p.leverage, fillPrice: px, reduceOnly: true, actionLabel: hitSl ? 'stop_loss' : 'take_profit', rationale: `${hitSl ? 'Stop-Loss' : 'Take-Profit'} triggered at $${px.toFixed(2)}` });
+            this._executeFill(game, a, m, { side: p.side === 'long' ? 'short' : 'long', qty: p.qty, leverage: p.leverage, fillPrice: px, reduceOnly: true, actionLabel: hitSl ? 'stop_loss' : 'take_profit', rationale: `${hitSl ? 'Stop-Loss' : 'Take-Profit'} triggered at ${px.toFixed(px < 10 ? 4 : 2)}` });
             dirty = true;
           }
         }
@@ -906,7 +871,7 @@
       if (dirty) this._save();
     }
 
-    getLeaderboard(gameId) {
+    getLeaderboard(gameId, sortBy = 'return') {
       const pf = this.getPortfolio(gameId);
       const g = pf.game;
       const bots = [
@@ -939,7 +904,14 @@
         openPositionsCount: pf.account.positions.length,
         positions: pf.account.positions,
       };
-      const all = [me, ...bots].sort((x, y) => y.equity - x.equity).map((r, i) => ({ rank: i + 1, ...r }));
+      const all = [me, ...bots]
+        .sort((x, y) => {
+          if (sortBy === 'sharpe') return (y.sharpeRatio ?? -999) - (x.sharpeRatio ?? -999);
+          if (sortBy === 'drawdown') return x.maxDrawdownPct - y.maxDrawdownPct;
+          if (sortBy === 'winrate') return (y.winRatePct ?? -1) - (x.winRatePct ?? -1);
+          return y.equity - x.equity;
+        })
+        .map((r, i) => ({ rank: i + 1, ...r }));
       return { game: g, benchmark: { symbol: 'SP500', returnPct: 0.45 }, leaderboard: all };
     }
 

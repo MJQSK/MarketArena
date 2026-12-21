@@ -52,6 +52,8 @@ docker exec marketarena rm -f "${TMP_IN_CONTAINER}" >/dev/null 2>&1 || true
 
 # Prune backups older than 14 days while always keeping the 3 newest backups
 ls -1t "${BACKUP_DIR}"/marketarena-*.sqlite.gz 2>/dev/null | tail -n +4 | while IFS= read -r f; do
-  [ -n "$(find "$f" -mtime +14 2>/dev/null)" ] && rm -f "$f"
+  if [ -n "$(find "$f" -mtime +14 2>/dev/null)" ]; then
+    rm -f "$f"
+  fi
 done
 echo "Backup verified & saved: ${OUT_FILE}.gz"

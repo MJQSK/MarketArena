@@ -191,7 +191,13 @@
 
     async deleteMyAccount() {
       if (this.mode === 'sandbox') {
-        localStorage.removeItem('marketarena_sandbox_v2');
+        try {
+          for (const k of Object.keys(localStorage)) {
+            if (k === 'marketarena_sandbox_v2' || k.startsWith('ma_')) localStorage.removeItem(k);
+          }
+        } catch (_) {
+          localStorage.removeItem('marketarena_sandbox_v2');
+        }
         return { ok: true };
       }
       const res = await this._req('DELETE', '/api/auth/me');
@@ -238,7 +244,16 @@
     }
 
     async joinGame(payload) {
-      if (this.mode === 'sandbox') return { game: this.sandbox.state.games[0] };
+      if (this.mode === 'sandbox') {
+        const cleanCode = String(payload?.joinCode || '').trim().toUpperCase();
+        const found = payload?.gameId
+          ? this.sandbox.state.games.find((g) => g.id === payload.gameId)
+          : this.sandbox.state.games.find((g) => String(g.joinCode || '').toUpperCase() === cleanCode);
+        if (!found) {
+          throw new Error('Competition code not found in local Sandbox. Connect a classroom server in Settings to join a live class game.');
+        }
+        return { game: found };
+      }
       return this._req('POST', '/api/games/join', payload);
     }
 
@@ -273,7 +288,7 @@
     }
 
     async getLeaderboard(gameId, sort = 'return') {
-      if (this.mode === 'sandbox') return this.sandbox.getLeaderboard(gameId);
+      if (this.mode === 'sandbox') return this.sandbox.getLeaderboard(gameId, sort);
       return this._req('GET', `/api/games/${encodeURIComponent(gameId)}/leaderboard?sort=${encodeURIComponent(sort)}`);
     }
 
@@ -291,7 +306,12 @@
     }
 
     async hostResetParticipant(gameId, participantId) {
-      if (this.mode === 'sandbox') return this.sandbox.resetAccount(gameId);
+      if (this.mode === 'sandbox') {
+        if (participantId && participantId !== 'prt_sandbox') {
+          throw new Error('Sample practice opponents cannot be reset individually.');
+        }
+        return this.sandbox.resetAccount(gameId);
+      }
       return this._req('POST', `/api/games/${encodeURIComponent(gameId)}/host/reset-participant`, { participantId });
     }
 

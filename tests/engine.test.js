@@ -403,6 +403,38 @@ function runTests() {
     }
     const storedHashRow = db.prepare('SELECT token FROM sessions LIMIT 1').get();
     assert.equal(getUserByToken(db, storedHashRow.token), null, 'Raw stored SHA-256 session digest must NEVER authenticate as a Bearer token');
+
+    // 12. Round-3 Regressions: Cross-margin buyingPower under unrealized loss, wiped marginUsagePct=100, malformed JSON guards, rationale 400-char cap
+    const r3Game = engine.createGame(db, teacher.id, {
+      name: 'Round3 Cross & Validation', startingCash: 10000, marginEnabled: true, marginMode: 'cross',
+      maxLeverage: 5, feeBps: 'invalid', maxPositionPct: 'invalid', allowedCategories: ['stock'],
+      startAt: now - 1000, endAt: now + 86_400_000, joinAsPlayer: false,
+    }, relay);
+    assert.equal(r3Game.feeBps, 5, 'Non-numeric feeBps must fall back cleanly to 5');
+    assert.equal(r3Game.maxPositionPct, 50, 'Non-numeric maxPositionPct must fall back cleanly to 50');
+    engine.joinGame(db, studentA.id, { joinCode: r3Game.joinCode }, relay);
+    relay.setTestPrice('NVDA', 100);
+    // Open $4,000 margin at 5x ($20,000 notional); free cash = $6,000
+    engine.placeOrder(db, studentA.id, r3Game.id, {
+      ticker: 'NVDA', side: 'long', orderType: 'market', marginUsd: 4000, leverage: 5,
+      rationale: 'R'.repeat(600),
+    }, relay);
+    const savedTr = db.prepare('SELECT rationale FROM trades WHERE game_id = ? ORDER BY created_at DESC LIMIT 1').get(r3Game.id);
+    assert.equal(savedTr.rationale.length, 400, 'Rationale must be truncated to 400 characters');
+    // NVDA drops -25% -> -$5,000 unrealized loss -> equity = $5,000, marginUsed = $4,000 -> available cross free equity = $1,000 -> buyingPower = $5,000 (not $30,000!)
+    relay.setTestPrice('NVDA', 75);
+    const r3Part = db.prepare('SELECT * FROM participants WHERE game_id = ? AND user_id = ?').get(r3Game.id, studentA.id);
+    const r3GameRow = db.prepare('SELECT * FROM games WHERE id = ?').get(r3Game.id);
+    const r3State = engine.computeAccountState(db, r3GameRow, r3Part, relay);
+    assert.ok(r3State.buyingPower <= 5100, `Cross-margin buyingPower under unrealized loss must reflect equity - marginUsed, got ${r3State.buyingPower}`);
+    // Wiped equity -> marginUsagePct must be 100 (not 0)
+    relay.setTestPrice('NVDA', 40);
+    const r3Wiped = engine.computeAccountState(db, r3GameRow, r3Part, relay);
+    assert.equal(r3Wiped.equity, 0);
+    assert.equal(r3Wiped.marginUsagePct, 100, 'Wiped account with open margin must report 100% margin usage, not 0%');
+    // Non-string participantId/gameId must throw clean Error (never raw SQLite bind TypeError)
+    assert.throws(() => engine.joinGame(db, studentB.id, { gameId: { bad: 1 } }, relay), /Game not found/i);
+    assert.throws(() => engine.resetParticipantAccount(db, r3Game.id, { bad: 1 }, relay), /Participant ID is required/i);
   });
 
   test('PIPL deletion: host can purge game & student can delete account cleanly', () => {

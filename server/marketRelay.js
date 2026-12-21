@@ -480,7 +480,12 @@ class MarketRelay {
           const markPx = parseFloat(ctx.markPx);
           const midPx = ctx.midPx != null ? parseFloat(ctx.midPx) : NaN;
           const oraclePx = parseFloat(ctx.oraclePx);
-          const price = Number.isFinite(midPx) ? midPx : Number.isFinite(markPx) ? markPx : oraclePx;
+          const price =
+            Number.isFinite(midPx) && midPx > 0
+              ? midPx
+              : Number.isFinite(markPx) && markPx > 0
+              ? markPx
+              : oraclePx;
           if (!Number.isFinite(price) || price <= 0) continue;
 
           const dayNtlVlm = parseFloat(ctx.dayNtlVlm) || 0;
@@ -512,8 +517,8 @@ class MarketRelay {
             inverseEtf: INVERSE_ETFS.has(canonical),
             tradable,
             price,
-            markPx: Number.isFinite(markPx) ? markPx : price,
-            oraclePx: Number.isFinite(oraclePx) ? oraclePx : price,
+            markPx: Number.isFinite(markPx) && markPx > 0 ? markPx : price,
+            oraclePx: Number.isFinite(oraclePx) && oraclePx > 0 ? oraclePx : price,
             prevDayPx,
             change24h,
             change24hPct,
@@ -759,18 +764,19 @@ class MarketRelay {
           return candles;
         }
       } catch (_) {}
-      // If live fetch transiently failed, prefer stale real candles over synthetic random bars
-      if (cached?.candles?.length) return cached.candles;
+      // If live fetch transiently failed, prefer stale real book over synthetic levels
+      if (cached?.book && (cached.book.bids?.length || cached.book.asks?.length)) return cached.book;
     }
 
     // Synthetic candle series anchored to current price when offline
     const basePx = m.price;
     const count = Math.min(240, safeBars);
+    const synthStart = endTime - stepMs * (count - 1);
     const candles = [];
     let cur = basePx * 0.97;
     const drift = (basePx - cur) / count;
     for (let i = 0; i < count; i++) {
-      const t = startTime + i * stepMs;
+      const t = synthStart + i * stepMs;
       const open = cur;
       const shock = (Math.sin(i * 0.37) * 0.0035 + (Math.random() - 0.5) * 0.007) * open;
       const close = i === count - 1 ? basePx : Math.max(0.01, open + drift + shock);
@@ -809,8 +815,8 @@ class MarketRelay {
           return book;
         }
       } catch (_) {}
-      // If live fetch transiently failed, prefer stale real candles over synthetic random bars
-      if (cached?.candles?.length) return cached.candles;
+      // If live fetch transiently failed, prefer stale real book over synthetic levels
+      if (cached?.book && (cached.book.bids?.length || cached.book.asks?.length)) return cached.book;
     }
     const px = m.price;
     const spread = px * 0.0004;

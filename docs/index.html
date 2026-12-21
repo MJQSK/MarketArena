@@ -59,21 +59,21 @@
         <span id="gameCountdownPill" class="status-pill hidden"></span>
       </div>
 
-      <!-- Always-Visible Live Portfolio & Rank Banner (HyperStocks Signature) -->
-      <button id="titlebarPortfolioBanner" class="portfolio-banner" title="Open Portfolio Bento Dashboard (⌘4)">
+      <!-- Always-Visible Live Portfolio & Rank Banner -->
+      <button id="titlebarPortfolioBanner" class="portfolio-banner" title="Open Portfolio Dashboard (⌘4)">
         <span class="pb-section">
           <span class="pb-label">EQUITY</span>
-          <span id="tbEquity" class="pb-val">$100,000.00</span>
+          <span id="tbEquity" class="pb-val">--</span>
         </span>
         <span class="pb-sep"></span>
         <span class="pb-section">
           <span class="pb-label">RETURN</span>
-          <span id="tbReturn" class="pb-pnl pos-val">+0.00%</span>
+          <span id="tbReturn" class="pb-pnl">--</span>
         </span>
         <span class="pb-sep pb-hide-md"></span>
         <span class="pb-section pb-hide-md">
           <span class="pb-label">BUYING POWER</span>
-          <span id="tbBuyingPower" class="pb-val">$100,000</span>
+          <span id="tbBuyingPower" class="pb-val">--</span>
         </span>
         <span class="pb-sep"></span>
         <span class="pb-section">
@@ -84,24 +84,24 @@
 
       <div class="titlebar-right">
         <div class="segmented" id="mainNav" role="tablist" aria-label="Primary navigation">
-          <button class="seg-btn active" role="tab" aria-selected="true" data-tab="trade" title="Pro Trading Terminal (⌘1)">Trade</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-tab="grid" title="2×2 Multi-Chart Grid (⌘2)">2×2</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-tab="insights" title="Live Stock Insights &amp; Valuation (⌘3)">Insights</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-tab="portfolio" title="Portfolio Bento &amp; Journal (⌘4)">Portfolio</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-tab="tools" title="5 Live Trading Calculators (⌘5)">Tools</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-tab="games" title="Competitions &amp; Leaderboard (⌘6)">Leaderboard</button>
-          <button class="seg-btn hidden" role="tab" aria-selected="false" data-tab="host" id="navHostTab" title="Teacher / Host Command Center">Host</button>
+          <button class="seg-btn active" role="tab" aria-selected="true" aria-controls="stage-trade" data-tab="trade" title="Trading Terminal (⌘1)">Trade</button>
+          <button class="seg-btn" role="tab" aria-selected="false" aria-controls="stage-grid" data-tab="grid" title="2×2 Multi-Chart Grid (⌘2)">2×2</button>
+          <button class="seg-btn" role="tab" aria-selected="false" aria-controls="stage-insights" data-tab="insights" title="Live Stock Insights &amp; Valuation (⌘3)">Insights</button>
+          <button class="seg-btn" role="tab" aria-selected="false" aria-controls="stage-portfolio" data-tab="portfolio" title="Portfolio Dashboard &amp; Journal (⌘4)">Portfolio</button>
+          <button class="seg-btn" role="tab" aria-selected="false" aria-controls="stage-tools" data-tab="tools" title="5 Live Trading Calculators (⌘5)">Tools</button>
+          <button class="seg-btn" role="tab" aria-selected="false" aria-controls="stage-games" data-tab="games" title="Competitions &amp; Leaderboard (⌘6)">Leaderboard</button>
+          <button class="seg-btn hidden" role="tab" aria-selected="false" aria-controls="stage-host" data-tab="host" id="navHostTab" title="Teacher / Host Console">Host</button>
         </div>
 
         <div id="feedPill" class="status-pill" title="24/7 educational market feed status">
           <span class="status-dot"></span>
           <span id="feedPillText">Connecting…</span>
         </div>
-        <button id="btnColorToggle" class="icon-pill" title="Toggle US (Green Up) / Asia (Red Up) market colors">
-          <span class="up-c">▲</span><span class="dn-c">▼</span> <span id="colorModeLabel">US</span>
+        <button id="btnColorToggle" class="icon-pill" title="Toggle US (Green Up) / Asia (Red Up) market colors" aria-label="Toggle US or Asia market colors">
+          <span class="up-c" aria-hidden="true">▲</span><span class="dn-c" aria-hidden="true">▼</span> <span id="colorModeLabel">US</span>
         </button>
         <button id="btnLegal" class="icon-pill" title="Educational Disclaimer, China Compliance &amp; Privacy">Legal</button>
-        <button id="btnSettings" class="icon-pill" title="Server, Sandbox &amp; Data Settings">⚙</button>
+        <button id="btnSettings" class="icon-pill" title="Server, Sandbox &amp; Data Settings" aria-label="Connection and data settings">⚙</button>
         <button id="btnAuthAction" class="btn btn-accent btn-sm">Sign In</button>
       </div>
     </header>
@@ -129,7 +129,7 @@
         </div>
 
         <div class="sidebar-tabs" id="sidebarCatTabs">
-          <button class="stab-btn" data-cat="watchlist" title="Starred Watchlist">★</button>
+          <button class="stab-btn" data-cat="watchlist" title="Starred Watchlist" aria-label="Starred watchlist">★</button>
           <button class="stab-btn active" data-cat="all">All</button>
           <button class="stab-btn" data-cat="stock">Stocks</button>
           <button class="stab-btn" data-cat="asia">Asia</button>
@@ -155,17 +155,18 @@
         <div id="sidebarMarketList" class="market-list"></div>
       </aside>
 
-      <!-- ==================== STAGE 1: PRO TRADE TERMINAL ==================== -->
-      <main id="stage-trade" class="stage">
+      <main class="workspace-main">
+      <!-- ==================== STAGE 1: TRADE TERMINAL ==================== -->
+      <section id="stage-trade" class="stage" role="tabpanel" aria-label="Trade Terminal">
         <!-- Rich Asset Header -->
         <section class="asset-header">
           <div class="asset-identity">
-            <button id="btnStarActive" class="star-lg" title="Star / Watchlist">☆</button>
+            <button id="btnStarActive" class="star-lg" title="Star / Watchlist" aria-label="Toggle watchlist star">☆</button>
             <div>
               <div class="asset-title-row">
                 <h1 id="trTicker">NVDA</h1>
                 <span id="trCategoryBadge" class="badge">STOCK</span>
-                <button id="btnAlertToggle" class="icon-pill" title="Set Price Alert on This Asset">🔔 <span id="alertCountBadge" class="hidden">0</span></button>
+                <button id="btnAlertToggle" class="icon-pill" title="Set Price Alert on This Asset" aria-label="Price alerts"><span aria-hidden="true">🔔</span> <span id="alertCountBadge" class="hidden">0</span></button>
                 <button id="btnQuickInsights" class="btn btn-xs btn-ghost" title="Open Live Stock Insights (⌘3)">Insights</button>
                 <button id="btnQuickTools" class="btn btn-xs btn-ghost" title="Open Risk &amp; Position Calculator (⌘5)">Calc</button>
               </div>
@@ -196,13 +197,13 @@
           </div>
           <form id="alertForm" style="display:flex;gap:6px;margin-bottom:8px;">
             <select id="alertDirection" class="mini-select" aria-label="Alert direction"><option value="above">Crosses Above ▲</option><option value="below">Crosses Below ▼</option></select>
-            <input id="alertPriceInput" type="number" step="any" placeholder="Target $" aria-label="Alert target price" required style="flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);" />
+            <input id="alertPriceInput" type="number" step="any" placeholder="Target price" aria-label="Alert target price" required style="flex:1;background:var(--bg-elevated);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);" />
             <button type="submit" class="btn btn-xs btn-accent">Add</button>
           </form>
           <div id="alertList" class="muted-xs">No alerts set for this asset.</div>
         </div>
 
-        <!-- TradingView-Style Chart Controls Toolbar -->
+        <!-- Chart Controls Toolbar -->
         <section class="chart-toolbar">
           <div class="toolbar-group" id="tradeTfButtons">
             <button class="tf-btn" data-tf="1m">1m</button>
@@ -243,29 +244,29 @@
         <div id="indicatorsPopover" class="popover-panel hidden">
           <div class="popover-header">
             <span><strong>ƒx Technical Indicators (15 Built-In)</strong></span>
-            <button class="close-btn" data-close-pop="indicatorsPopover">×</button>
+            <button class="close-btn" data-close-pop="indicatorsPopover" aria-label="Close indicators">×</button>
           </div>
           <div class="pop-grid-2">
             <div>
               <div class="pop-group-title">Trend &amp; Price Overlays</div>
-              <label class="ind-check"><input type="checkbox" data-ind="ema20" checked /><span>EMA 20 <em style="color:#38bdf8">Cyan</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="ema50" /><span>EMA 50 <em style="color:#f59e0b">Amber</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="sma100" /><span>SMA 100 <em style="color:#22d3ee">Sky</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="sma200" /><span>SMA 200 <em style="color:#f472b6">Pink</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="vwap" /><span>Session VWAP <em style="color:#cbd5e1">Dashed</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="bb" /><span>Bollinger Bands (20, 2) <em style="color:#a78bfa">Violet</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="ichimoku" /><span>Ichimoku Cloud (9, 26, 52)</span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="psar" /><span>Parabolic SAR</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_ema20" data-ind="ema20" checked /><span>EMA 20 <em style="color:#38bdf8">Cyan</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_ema50" data-ind="ema50" /><span>EMA 50 <em style="color:#f59e0b">Amber</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_sma100" data-ind="sma100" /><span>SMA 100 <em style="color:#22d3ee">Sky</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_sma200" data-ind="sma200" /><span>SMA 200 <em style="color:#f472b6">Pink</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_vwap" data-ind="vwap" /><span>Session VWAP <em style="color:#cbd5e1">Dashed</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_bb" data-ind="bb" /><span>Bollinger Bands (20, 2) <em style="color:#a78bfa">Violet</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_ichimoku" data-ind="ichimoku" /><span>Ichimoku Cloud (9, 26, 52)</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_psar" data-ind="psar" /><span>Parabolic SAR</span></label>
             </div>
             <div>
               <div class="pop-group-title">Volume, Volatility &amp; Momentum</div>
-              <label class="ind-check"><input type="checkbox" data-ind="volume" checked /><span>Volume Histogram</span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="vpvr" /><span>Volume Profile (VPVR + POC)</span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="atr" /><span>ATR (14) Volatility Pane</span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="obv" /><span>On-Balance Volume (OBV)</span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="rsi" /><span>RSI (14) <em style="color:#c084fc">70/30</em></span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="macd" /><span>MACD (12, 26, 9)</span></label>
-              <label class="ind-check"><input type="checkbox" data-ind="stoch" /><span>Stochastic (14, 3) <em style="color:#fb923c">80/20</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_volume" data-ind="volume" checked /><span>Volume Histogram</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_vpvr" data-ind="vpvr" /><span>Volume Profile (VPVR + POC)</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_atr" data-ind="atr" /><span>ATR (14) Volatility Pane</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_obv" data-ind="obv" /><span>On-Balance Volume (OBV)</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_rsi" data-ind="rsi" /><span>RSI (14) <em style="color:#c084fc">70/30</em></span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_macd" data-ind="macd" /><span>MACD (12, 26, 9)</span></label>
+              <label class="ind-check"><input type="checkbox" name="ind_stoch" data-ind="stoch" /><span>Stochastic (14, 3) <em style="color:#fb923c">80/20</em></span></label>
             </div>
           </div>
         </div>
@@ -274,7 +275,7 @@
         <div id="drawingToolsPopover" class="popover-panel hidden">
           <div class="popover-header">
             <span><strong>✎ Chart Drawing Tools</strong> <em class="muted-xs" style="margin-left:6px">Drag shapes or handles to adjust</em></span>
-            <button class="close-btn" data-close-pop="drawingToolsPopover">×</button>
+            <button class="close-btn" data-close-pop="drawingToolsPopover" aria-label="Close drawing tools">×</button>
           </div>
           <div class="pop-grid-2">
             <div>
@@ -306,6 +307,11 @@
             <label><input type="checkbox" id="chkMagnetSnap" /> Magnet OHLC Snap</label>
             <label><input type="checkbox" id="chkLockAllDraw" /> Lock All</label>
             <label><input type="checkbox" id="chkShowDraw" checked /> Show Drawings</label>
+            <div class="draw-pop-actions">
+              <button type="button" class="btn btn-xs btn-ghost" data-tool="cursor">Cursor</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="btnPopUndoDraw">Undo</button>
+              <button type="button" class="btn btn-xs btn-danger" id="btnPopClearDraw">Clear All</button>
+            </div>
           </div>
         </div>
 
@@ -315,7 +321,7 @@
             <span><strong>⇄ Compare on Chart</strong> <em id="compareLimitHint" class="muted-xs" style="margin-left:5px">1 / 10</em></span>
             <div style="display:flex;gap:6px;align-items:center;">
               <button id="btnClearCompares" class="btn btn-xs btn-ghost">Clear</button>
-              <button class="close-btn" data-close-pop="comparePopover">×</button>
+              <button class="close-btn" data-close-pop="comparePopover" aria-label="Close compare">×</button>
             </div>
           </div>
           <div id="compareActiveChips" class="compare-chips"></div>
@@ -325,22 +331,22 @@
 
         <!-- Trade Terminal Main Split: Drawing Rail + Chart + Depth Book + Order Ticket -->
         <div class="trade-body">
-          <!-- Left TradingView Drawing Tool Rail -->
+          <!-- Left Drawing Tool Rail -->
           <div class="drawing-rail" id="drawingRail">
-            <button class="draw-btn active" data-tool="cursor" title="Crosshair / Select (Esc)">✛</button>
-            <button class="draw-btn" data-tool="trendline" title="Trendline (T)">╱</button>
-            <button class="draw-btn" data-tool="ray" title="Ray Forward (R)">↗</button>
-            <button class="draw-btn" data-tool="hline" title="Horizontal S/R Line (H)">─</button>
-            <button class="draw-btn" data-tool="pchannel" title="Parallel Channel (P)">⫽</button>
-            <button class="draw-btn" data-tool="rect" title="Supply/Demand Box (B)">▭</button>
-            <button class="draw-btn" data-tool="fib" title="Fibonacci Retracement (F)">≡</button>
-            <button class="draw-btn" data-tool="measure" title="Measure Ruler (M)">⌖</button>
-            <button class="draw-btn" data-tool="position" title="Long / Short Risk-Reward Tool (L)">⇅</button>
-            <button class="draw-btn" data-tool="note" title="Text Callout Note (N)">✎</button>
+            <button class="draw-btn active" data-tool="cursor" title="Crosshair / Select (Esc)" aria-label="Crosshair select tool">✛</button>
+            <button class="draw-btn" data-tool="trendline" title="Trendline (T)" aria-label="Trendline tool">╱</button>
+            <button class="draw-btn" data-tool="ray" title="Ray Forward (R)" aria-label="Ray forward tool">↗</button>
+            <button class="draw-btn" data-tool="hline" title="Horizontal S/R Line (H)" aria-label="Horizontal line tool">─</button>
+            <button class="draw-btn" data-tool="pchannel" title="Parallel Channel (P)" aria-label="Parallel channel tool">⫽</button>
+            <button class="draw-btn" data-tool="rect" title="Supply/Demand Box (B)" aria-label="Supply demand box tool">▭</button>
+            <button class="draw-btn" data-tool="fib" title="Fibonacci Retracement (F)" aria-label="Fibonacci retracement tool">≡</button>
+            <button class="draw-btn" data-tool="measure" title="Measure Ruler (M)" aria-label="Measure ruler tool">⌖</button>
+            <button class="draw-btn" data-tool="position" title="Long / Short Risk-Reward Tool (L)" aria-label="Risk reward tool">⇅</button>
+            <button class="draw-btn" data-tool="note" title="Text Callout Note (N)" aria-label="Text callout note tool">✎</button>
             <div class="rail-divider"></div>
-            <button class="draw-btn" id="btnMagnetSnap" title="Magnet OHLC Snap">🧲</button>
-            <button class="draw-btn" id="btnUndoDraw" title="Undo Drawing (Z)">↶</button>
-            <button class="draw-btn danger" id="btnClearDraw" title="Clear All Drawings on This Ticker">✕</button>
+            <button class="draw-btn" id="btnMagnetSnap" title="Magnet OHLC Snap" aria-label="Toggle magnet OHLC snap">🧲</button>
+            <button class="draw-btn" id="btnUndoDraw" title="Undo Drawing (Z)" aria-label="Undo last drawing">↶</button>
+            <button class="draw-btn danger" id="btnClearDraw" title="Clear All Drawings on This Ticker" aria-label="Clear all drawings">✕</button>
           </div>
 
           <!-- Center Chart Column -->
@@ -352,12 +358,12 @@
               <!-- Floating Drawing Object Style Bar -->
               <div id="drawingStyleBar" class="drawing-style-bar hidden">
                 <div class="dsb-colors" id="dsbColors">
-                  <button class="dsb-swatch" data-color="#38bdf8" style="background:#38bdf8"></button>
-                  <button class="dsb-swatch" data-color="#50e3c2" style="background:#50e3c2"></button>
-                  <button class="dsb-swatch" data-color="#00d395" style="background:#00d395"></button>
-                  <button class="dsb-swatch" data-color="#ff4d6d" style="background:#ff4d6d"></button>
-                  <button class="dsb-swatch" data-color="#fbbf24" style="background:#fbbf24"></button>
-                  <button class="dsb-swatch" data-color="#a78bfa" style="background:#a78bfa"></button>
+                  <button class="dsb-swatch" data-color="#38bdf8" aria-label="Sky blue color" style="background:#38bdf8"></button>
+                  <button class="dsb-swatch" data-color="#50e3c2" aria-label="Mint color" style="background:#50e3c2"></button>
+                  <button class="dsb-swatch" data-color="#00d395" aria-label="Green color" style="background:#00d395"></button>
+                  <button class="dsb-swatch" data-color="#ff4d6d" aria-label="Red color" style="background:#ff4d6d"></button>
+                  <button class="dsb-swatch" data-color="#fbbf24" aria-label="Amber color" style="background:#fbbf24"></button>
+                  <button class="dsb-swatch" data-color="#a78bfa" aria-label="Violet color" style="background:#a78bfa"></button>
                 </div>
                 <span class="dsb-sep"></span>
                 <button class="dsb-btn" data-width="1">1px</button>
@@ -398,13 +404,13 @@
               <span>Order Book</span>
               <span id="bookSpread" class="muted-xs">--</span>
             </div>
-            <div class="book-cols"><span>Price ($)</span><span>Size</span></div>
+            <div class="book-cols"><span>Price</span><span>Size</span></div>
             <div id="bookAsks" class="book-rows"></div>
             <div id="bookMidPrice" class="book-mid">--</div>
             <div id="bookBids" class="book-rows"></div>
           </aside>
 
-          <!-- Docked Investopedia-Clarity Paper-Perp Order Ticket -->
+          <!-- Docked Paper Order Ticket -->
           <aside class="order-ticket">
             <div class="ticket-header">
               <h3>Paper Order Ticket</h3>
@@ -428,7 +434,7 @@
             </div>
 
             <div id="triggerPriceField" class="field-group hidden">
-              <label id="triggerPriceLabel" for="inputTriggerPrice">Limit Price ($)</label>
+              <label id="triggerPriceLabel" for="inputTriggerPrice">Limit Price</label>
               <input id="inputTriggerPrice" type="number" step="any" placeholder="Target price" />
             </div>
 
@@ -493,15 +499,15 @@
             <div id="ticketFeedback" class="ticket-feedback"></div>
           </aside>
         </div>
-      </main>
+      </section>
 
       <!-- ==================== STAGE 2: 2x2 MULTI-CHART GRID ==================== -->
-      <main id="stage-grid" class="stage hidden">
+      <section id="stage-grid" class="stage hidden" role="tabpanel" aria-label="Multi-Chart Grid">
         <div class="grid-2x2" id="multiGrid"></div>
-      </main>
+      </section>
 
       <!-- ==================== STAGE 3: LIVE STOCK INSIGHTS ==================== -->
-      <main id="stage-insights" class="stage hidden">
+      <section id="stage-insights" class="stage hidden" role="tabpanel" aria-label="Stock Insights">
         <div class="stage-scroll">
           <div class="section-banner">
             <div>
@@ -554,10 +560,10 @@
             </div>
           </div>
         </div>
-      </main>
+      </section>
 
-      <!-- ==================== STAGE 4: PORTFOLIO BENTO DASHBOARD ==================== -->
-      <main id="stage-portfolio" class="stage hidden">
+      <!-- ==================== STAGE 4: PORTFOLIO DASHBOARD ==================== -->
+      <section id="stage-portfolio" class="stage hidden" role="tabpanel" aria-label="Portfolio Dashboard">
         <div class="stage-scroll">
           <div id="portfolioNoGame" class="empty-hero hidden">
             <h2 id="portfolioNoGameTitle">Welcome to MarketArena</h2>
@@ -619,13 +625,13 @@
               </div>
             </div>
 
-            <!-- HyperStocks-Style Bento Analytics Row -->
+            <!-- Portfolio Analytics Row -->
             <div class="bento-grid">
               <div class="card" style="margin-bottom:0;">
                 <div class="card-header">
                   <div>
                     <h2>Portfolio Performance vs. Starting Capital</h2>
-                    <span id="perfHoverHud" class="muted-xs">Hover chart to inspect equity history · Benchmark: S&amp;P 500</span>
+                    <span id="perfHoverHud" class="muted-xs">Hover chart to inspect equity history</span>
                   </div>
                   <div class="segmented" id="pfPerfMode">
                     <button class="seg-btn active" data-pfmode="pct">% Return</button>
@@ -710,10 +716,10 @@
             </div>
           </div>
         </div>
-      </main>
+      </section>
 
       <!-- ==================== STAGE 5: TRADING CALCULATORS & TOOLS ==================== -->
-      <main id="stage-tools" class="stage hidden">
+      <section id="stage-tools" class="stage hidden" role="tabpanel" aria-label="Trading Calculators">
         <div class="stage-scroll">
           <div class="section-banner">
             <div>
@@ -737,18 +743,18 @@
               <div class="card">
                 <div class="card-header"><h3>Stop-Loss Risk &amp; Position Sizer</h3></div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Side</label><select id="cRiskSide"><option value="long">Long</option><option value="short">Short</option></select></div>
-                  <div class="field-group"><label>Leverage (×)</label><input id="cRiskLev" type="number" min="1" max="20" step="0.5" value="2" /></div>
+                  <div class="field-group"><label for="cRiskSide">Side</label><select id="cRiskSide"><option value="long">Long</option><option value="short">Short</option></select></div>
+                  <div class="field-group"><label for="cRiskLev">Leverage (×)</label><input id="cRiskLev" type="number" min="1" max="20" step="0.5" value="2" /></div>
                 </div>
                 <div class="split-inputs">
                   <div class="field-group"><label for="cRiskAcct">Account Equity ($)</label><input id="cRiskAcct" type="number" step="any" value="100000" /></div>
                   <div class="field-group"><label for="cRiskPct">Risk Per Trade (%)</label><input id="cRiskPct" type="number" step="0.25" value="1.5" /></div>
                 </div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Entry Price ($)</label><input id="cRiskEntry" type="number" step="any" /></div>
-                  <div class="field-group"><label>Stop-Loss Price ($)</label><input id="cRiskStop" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cRiskEntry">Entry Price</label><input id="cRiskEntry" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cRiskStop">Stop-Loss Price</label><input id="cRiskStop" type="number" step="any" /></div>
                 </div>
-                <div class="field-group"><label>Target / Take-Profit Price ($ optional)</label><input id="cRiskTarget" type="number" step="any" /></div>
+                <div class="field-group"><label for="cRiskTarget">Target / Take-Profit Price (optional)</label><input id="cRiskTarget" type="number" step="any" /></div>
                 <button id="btnCalcRiskSend" class="btn btn-accent btn-block">Load Exact Size &amp; SL/TP into Order Ticket →</button>
               </div>
               <div class="card"><div class="card-header"><h3>Live Risk Output</h3></div><div id="cRiskOut"></div></div>
@@ -760,14 +766,14 @@
             <div class="calc-two-col">
               <div class="card">
                 <div class="card-header"><h3>Collateral &amp; Share Capacity</h3></div>
-                <div class="field-group"><label>Mode</label><select id="cCashMode"><option value="cash_to_shares">Cash Budget → Max Shares</option><option value="shares_to_cash">Shares → Required Collateral</option></select></div>
+                <div class="field-group"><label for="cCashMode">Mode</label><select id="cCashMode"><option value="cash_to_shares">Cash Budget → Max Shares</option><option value="shares_to_cash">Shares → Required Collateral</option></select></div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Price ($)</label><input id="cCashPx" type="number" step="any" /></div>
-                  <div class="field-group"><label>Amount ($ or Shares)</label><input id="cCashAmt" type="number" step="any" value="10000" /></div>
+                  <div class="field-group"><label for="cCashPx">Price</label><input id="cCashPx" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cCashAmt">Amount ($ or Shares)</label><input id="cCashAmt" type="number" step="any" value="10000" /></div>
                 </div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Leverage (×)</label><input id="cCashLev" type="number" min="1" max="20" value="2" /></div>
-                  <div class="field-group"><label>Fee (bps)</label><input id="cCashFee" type="number" min="0" value="5" /></div>
+                  <div class="field-group"><label for="cCashLev">Leverage (×)</label><input id="cCashLev" type="number" min="1" max="20" value="2" /></div>
+                  <div class="field-group"><label for="cCashFee">Fee (bps)</label><input id="cCashFee" type="number" min="0" value="5" /></div>
                 </div>
                 <button id="btnCalcCashSend" class="btn btn-accent btn-block">Load into Order Ticket →</button>
               </div>
@@ -781,10 +787,10 @@
               <div class="card">
                 <div class="card-header"><h3>Stock-for-Stock Rotation</h3></div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Target Buy Price ($)</label><input id="cSwapBuyPx" type="number" step="any" /></div>
-                  <div class="field-group"><label>Funding Sell Price ($)</label><input id="cSwapSellPx" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cSwapBuyPx">Target Buy Price</label><input id="cSwapBuyPx" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cSwapSellPx">Funding Sell Price</label><input id="cSwapSellPx" type="number" step="any" /></div>
                 </div>
-                <div class="field-group"><label>Shares to Buy</label><input id="cSwapQty" type="number" step="any" value="50" /></div>
+                <div class="field-group"><label for="cSwapQty">Shares to Buy</label><input id="cSwapQty" type="number" step="any" value="50" /></div>
               </div>
               <div class="card"><div class="card-header"><h3>Rotation Requirement</h3></div><div id="cSwapOut"></div></div>
             </div>
@@ -796,12 +802,12 @@
               <div class="card">
                 <div class="card-header"><h3>Average Down / Cost Basis</h3></div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Current Shares</label><input id="cDcaCurQty" type="number" value="50" /></div>
-                  <div class="field-group"><label>Current Avg Cost ($)</label><input id="cDcaCurAvg" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cDcaCurQty">Current Shares</label><input id="cDcaCurQty" type="number" value="50" /></div>
+                  <div class="field-group"><label for="cDcaCurAvg">Current Avg Cost</label><input id="cDcaCurAvg" type="number" step="any" /></div>
                 </div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>New Shares to Add</label><input id="cDcaAddQty" type="number" value="50" /></div>
-                  <div class="field-group"><label>New Entry Price ($)</label><input id="cDcaBuyPx" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cDcaAddQty">New Shares to Add</label><input id="cDcaAddQty" type="number" value="50" /></div>
+                  <div class="field-group"><label for="cDcaBuyPx">New Entry Price</label><input id="cDcaBuyPx" type="number" step="any" /></div>
                 </div>
               </div>
               <div class="card"><div class="card-header"><h3>Blended Cost Analysis</h3></div><div id="cDcaOut"></div></div>
@@ -814,23 +820,23 @@
               <div class="card">
                 <div class="card-header"><h3>What-If Profit &amp; ROE Ladder</h3></div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Side</label><select id="cTgtSide"><option value="long">Long</option><option value="short">Short</option></select></div>
-                  <div class="field-group"><label>Leverage (×)</label><input id="cTgtLev" type="number" min="1" max="20" value="3" /></div>
+                  <div class="field-group"><label for="cTgtSide">Side</label><select id="cTgtSide"><option value="long">Long</option><option value="short">Short</option></select></div>
+                  <div class="field-group"><label for="cTgtLev">Leverage (×)</label><input id="cTgtLev" type="number" min="1" max="20" value="3" /></div>
                 </div>
                 <div class="split-inputs">
-                  <div class="field-group"><label>Collateral ($)</label><input id="cTgtCol" type="number" value="10000" /></div>
-                  <div class="field-group"><label>Entry Price ($)</label><input id="cTgtEntry" type="number" step="any" /></div>
+                  <div class="field-group"><label for="cTgtCol">Collateral ($)</label><input id="cTgtCol" type="number" value="10000" /></div>
+                  <div class="field-group"><label for="cTgtEntry">Entry Price</label><input id="cTgtEntry" type="number" step="any" /></div>
                 </div>
-                <div class="field-group"><label>Target Exit Price ($)</label><input id="cTgtTarget" type="number" step="any" /></div>
+                <div class="field-group"><label for="cTgtTarget">Target Exit Price</label><input id="cTgtTarget" type="number" step="any" /></div>
               </div>
               <div class="card"><div class="card-header"><h3>Scenario Matrix</h3></div><div id="cTgtOut"></div></div>
             </div>
           </section>
         </div>
-      </main>
+      </section>
 
       <!-- ==================== STAGE 6: GAMES & COMPETITIVE LEADERBOARD ==================== -->
-      <main id="stage-games" class="stage hidden">
+      <section id="stage-games" class="stage hidden" role="tabpanel" aria-label="Competitions and Leaderboard">
         <div class="stage-scroll">
           <div class="section-banner">
             <div>
@@ -895,15 +901,15 @@
             </div>
           </div>
         </div>
-      </main>
+      </section>
 
-      <!-- ==================== STAGE 7: HOST COMMAND CENTER ==================== -->
-      <main id="stage-host" class="stage hidden">
+      <!-- ==================== STAGE 7: HOST CONSOLE ==================== -->
+      <section id="stage-host" class="stage hidden" role="tabpanel" aria-label="Host Console">
         <div class="stage-scroll">
           <div class="section-banner">
             <div>
               <div class="banner-title-row">
-                <h1 id="hostGameTitle">Host Command Center</h1>
+                <h1 id="hostGameTitle">Host Console</h1>
                 <span id="hostJoinCodeHint" class="badge badge-code">JOIN CODE: --</span>
               </div>
               <p class="muted-line">Monitor class leverage, student investment theses, liquidations, and export formula-safe grading CSVs.</p>
@@ -944,6 +950,7 @@
             </div>
           </div>
         </div>
+      </section>
       </main>
     </div>
 
@@ -954,13 +961,13 @@
     </footer>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="mobile-bottom-nav" id="mobileNav">
-      <button class="mob-nav-btn active" data-tab="trade"><span>📈</span><span>Trade</span></button>
-      <button class="mob-nav-btn" data-tab="portfolio"><span>💼</span><span>Portfolio</span></button>
-      <button class="mob-nav-btn" data-tab="insights"><span>🔍</span><span>Insights</span></button>
-      <button class="mob-nav-btn" data-tab="tools"><span>🧮</span><span>Tools</span></button>
-      <button class="mob-nav-btn" data-tab="games"><span>🏆</span><span>Games</span></button>
-      <button class="mob-nav-btn hidden" data-tab="host" id="mobHostBtn"><span>🎛️</span><span>Host</span></button>
+    <nav class="mobile-bottom-nav" id="mobileNav" aria-label="Mobile navigation">
+      <button class="mob-nav-btn active" data-tab="trade"><span aria-hidden="true">📈</span><span>Trade</span></button>
+      <button class="mob-nav-btn" data-tab="portfolio"><span aria-hidden="true">💼</span><span>Portfolio</span></button>
+      <button class="mob-nav-btn" data-tab="insights"><span aria-hidden="true">🔍</span><span>Insights</span></button>
+      <button class="mob-nav-btn" data-tab="tools"><span aria-hidden="true">🧮</span><span>Tools</span></button>
+      <button class="mob-nav-btn" data-tab="games"><span aria-hidden="true">🏆</span><span>Leaderboard</span></button>
+      <button class="mob-nav-btn hidden" data-tab="host" id="mobHostBtn"><span aria-hidden="true">🎛️</span><span>Host</span></button>
     </nav>
   </div>
 
@@ -1003,20 +1010,20 @@
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div><h3>Create a New Trading Competition</h3><p class="muted-xs">Lock starting cash, margin, and rules once so every student starts equal.</p></div>
-        <button class="close-btn" data-close="modalCreateGame">×</button>
+        <button class="close-btn" data-close="modalCreateGame" aria-label="Close">×</button>
       </div>
       <form id="createGameForm">
         <div class="wizard-section">
           <h4>1. Competition Identity &amp; Timeframe</h4>
           <div class="wizard-grid-2">
-            <div class="field-group"><label>Game Name *</label><input id="cgName" type="text" required placeholder="e.g. Huijia Investment Club: Spring Sprint" /></div>
-            <div class="field-group"><label>Custom Join Code (blank = auto)</label><input id="cgJoinCode" type="text" maxlength="12" placeholder="e.g. HUIJIA27" /></div>
+            <div class="field-group"><label for="cgName">Game Name *</label><input id="cgName" type="text" required placeholder="e.g. Huijia Investment Club: Spring Sprint" /></div>
+            <div class="field-group"><label for="cgJoinCode">Custom Join Code (blank = auto)</label><input id="cgJoinCode" type="text" maxlength="12" placeholder="e.g. HUIJIA27" /></div>
           </div>
-          <div class="field-group"><label>Description</label><input id="cgDesc" type="text" placeholder="Goals, grading notes, or club focus..." /></div>
+          <div class="field-group"><label for="cgDesc">Description</label><input id="cgDesc" type="text" placeholder="Goals, grading notes, or club focus..." /></div>
           <div class="wizard-grid-3">
-            <div class="field-group"><label>Start Date &amp; Time</label><input id="cgStartAt" type="datetime-local" required /></div>
-            <div class="field-group"><label>End Date &amp; Time</label><input id="cgEndAt" type="datetime-local" required /></div>
-            <div class="field-group"><label>Visibility</label><select id="cgVisibility"><option value="private">Private (Join Code)</option><option value="public">Public</option></select></div>
+            <div class="field-group"><label for="cgStartAt">Start Date &amp; Time</label><input id="cgStartAt" type="datetime-local" required /></div>
+            <div class="field-group"><label for="cgEndAt">End Date &amp; Time</label><input id="cgEndAt" type="datetime-local" required /></div>
+            <div class="field-group"><label for="cgVisibility">Visibility</label><select id="cgVisibility"><option value="private">Private (Join Code)</option><option value="public">Public</option></select></div>
           </div>
         </div>
 
@@ -1024,7 +1031,7 @@
           <h4>2. Starting Cash &amp; Margin / Leverage</h4>
           <div class="wizard-grid-3">
             <div class="field-group">
-              <label>Starting Cash (USD)</label>
+              <label for="cgCash">Starting Cash (USD)</label>
               <input id="cgCash" type="number" min="1000" max="100000000" step="1000" value="100000" required />
               <div class="preset-row">
                 <button type="button" class="preset-chip" data-cash="10000">$10k</button>
@@ -1034,7 +1041,7 @@
               </div>
             </div>
             <div class="field-group">
-              <label>Max Leverage / Margin</label>
+              <label for="cgMaxLev">Max Leverage / Margin</label>
               <select id="cgMaxLev">
                 <option value="1">1× Cash Only (No Margin)</option>
                 <option value="2">2× Standard Margin</option>
@@ -1045,7 +1052,7 @@
               </select>
             </div>
             <div class="field-group">
-              <label>Margin Mode</label>
+              <label for="cgMarginMode">Margin Mode</label>
               <select id="cgMarginMode">
                 <option value="isolated" selected>Isolated (Per-Position, Recommended)</option>
                 <option value="cross">Cross (Shared Account Collateral)</option>
@@ -1057,9 +1064,9 @@
         <div class="wizard-section">
           <h4>3. Trading Rules &amp; Compliance Scope</h4>
           <div class="wizard-grid-3">
-            <div class="field-group"><label>Max Single-Position Limit</label><select id="cgMaxPosPct"><option value="25">25% of Equity</option><option value="50" selected>50% of Equity</option><option value="75">75% of Equity</option><option value="100">100% (No Cap)</option></select></div>
-            <div class="field-group"><label>Trading Fee</label><select id="cgFeeBps"><option value="0">0% (Fee-Free)</option><option value="5" selected>0.05% (5 bps)</option><option value="10">0.10% (10 bps)</option></select></div>
-            <div class="field-group"><label>Trade Thesis / Rationale</label><select id="cgRationale"><option value="off">Off</option><option value="optional" selected>Optional</option><option value="required">Required on Every Entry</option></select></div>
+            <div class="field-group"><label for="cgMaxPosPct">Max Single-Position Limit</label><select id="cgMaxPosPct"><option value="25">25% of Equity</option><option value="50" selected>50% of Equity</option><option value="75">75% of Equity</option><option value="100">100% (No Cap)</option></select></div>
+            <div class="field-group"><label for="cgFeeBps">Trading Fee</label><select id="cgFeeBps"><option value="0">0% (Fee-Free)</option><option value="5" selected>0.05% (5 bps)</option><option value="10">0.10% (10 bps)</option></select></div>
+            <div class="field-group"><label for="cgRationale">Trade Thesis / Rationale</label><select id="cgRationale"><option value="off">Off</option><option value="optional" selected>Optional</option><option value="required">Required on Every Entry</option></select></div>
           </div>
           <div class="checkbox-grid" style="margin-bottom:8px;">
             <label class="check-item"><input type="checkbox" id="cgShorting" checked /> Allow Short Selling</label>
@@ -1070,12 +1077,12 @@
             <label class="check-item"><input type="checkbox" id="cgJoinAsPlayer" checked /> Enroll Me as Player Too</label>
           </div>
           <div class="field-group">
-            <label>Allowed Asset Categories <span class="muted-xs">(Cryptocurrencies strictly excluded)</span></label>
+            <span class="field-group-label">Allowed Asset Categories <span class="muted-xs">(Cryptocurrencies strictly excluded)</span></span>
             <div class="checkbox-grid">
-              <label class="check-item"><input type="checkbox" class="cg-cat" value="stock" checked /> US &amp; Asian Stocks</label>
-              <label class="check-item"><input type="checkbox" class="cg-cat" value="index" checked /> Indices &amp; ETFs</label>
-              <label class="check-item"><input type="checkbox" class="cg-cat" value="macro" checked /> Macro (Gold, Oil, FX)</label>
-              <label class="check-item"><input type="checkbox" class="cg-cat" value="preipo" /> Pre-IPO Benchmarks (Opt-In)</label>
+              <label class="check-item"><input type="checkbox" name="cg_cat" class="cg-cat" value="stock" checked /> US &amp; Asian Stocks</label>
+              <label class="check-item"><input type="checkbox" name="cg_cat" class="cg-cat" value="index" checked /> Indices &amp; ETFs</label>
+              <label class="check-item"><input type="checkbox" name="cg_cat" class="cg-cat" value="macro" checked /> Macro (Gold, Oil, FX)</label>
+              <label class="check-item"><input type="checkbox" name="cg_cat" class="cg-cat" value="preipo" /> Pre-IPO Benchmarks (Opt-In)</label>
             </div>
           </div>
         </div>
@@ -1091,12 +1098,12 @@
   <!-- Edit SL / TP Modal -->
   <div id="modalRiskEdit" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit Stop Loss and Take Profit">
     <div class="modal-card modal-sm">
-      <div class="modal-header"><h3 id="riskModalTitle">Edit SL / TP</h3><button class="close-btn" data-close="modalRiskEdit">×</button></div>
+      <div class="modal-header"><h3 id="riskModalTitle">Edit SL / TP</h3><button class="close-btn" data-close="modalRiskEdit" aria-label="Close">×</button></div>
       <form id="riskEditForm">
         <input type="hidden" id="riskPosId" />
         <p id="riskPosInfo" class="muted-xs" style="margin-bottom:8px;"></p>
-        <div class="field-group"><label>Stop-Loss Price (blank to clear)</label><input id="riskSlInput" type="number" step="any" /></div>
-        <div class="field-group"><label>Take-Profit Price (blank to clear)</label><input id="riskTpInput" type="number" step="any" /></div>
+        <div class="field-group"><label for="riskSlInput">Stop-Loss Price (blank to clear)</label><input id="riskSlInput" type="number" step="any" /></div>
+        <div class="field-group"><label for="riskTpInput">Take-Profit Price (blank to clear)</label><input id="riskTpInput" type="number" step="any" /></div>
         <div id="riskEditError" class="form-error"></div>
         <div class="modal-footer"><button type="button" class="btn btn-ghost" data-close="modalRiskEdit">Cancel</button><button type="submit" class="btn btn-accent">Save Targets</button></div>
       </form>
@@ -1131,7 +1138,7 @@
           <h3>Educational Simulation Notice &amp; Compliance / 教学模拟与合规声明</h3>
           <p class="muted-xs">MarketArena | Non-Profit Classroom &amp; Investment Club Paper Trading Terminal</p>
         </div>
-        <button class="close-btn" data-close="modalLegal">×</button>
+        <button id="btnCloseLegal" class="close-btn" data-close="modalLegal" aria-label="Close">×</button>
       </div>
       <div class="legal-cols">
         <div class="legal-col">
@@ -1172,55 +1179,6 @@
   <script src="toolsPanel.js" defer></script>
   <script src="insightsPanel.js" defer></script>
   <script src="app.js" defer></script>
-  <script>
-  (function () {
-    if (location.hostname !== "mjqsk.github.io") return;
-    if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) return;
-    var ENDPOINT = "https://pdf-ofd-pro-counter-388556004491.us-central1.run.app/hit";
-    var PROJECT = "marketarena";
-    var params = new URLSearchParams(location.search);
-    if (params.get("exclude_me") === "1") { try { localStorage.setItem("lt_ignore", "1"); } catch (e) {} return; }
-    if (params.get("exclude_me") === "0") { try { localStorage.removeItem("lt_ignore"); } catch (e) {} }
-    try { if (localStorage.getItem("lt_ignore") === "1" || localStorage.getItem("pdfofd_ignore") === "1") return; } catch (e) {}
-
-    var ua = navigator.userAgent || "";
-    var device = /MicroMessenger/i.test(ua) ? "wechat"
-      : /HarmonyOS|OpenHarmony/i.test(ua) ? "harmonyos"
-      : /CrOS/i.test(ua) ? "chromebook"
-      : /iPhone|iPad|iPod/i.test(ua) ? "ios"
-      : /Android/i.test(ua) ? "android"
-      : /Mac OS X|Macintosh/i.test(ua) ? "mac"
-      : /Windows/i.test(ua) ? "windows"
-      : /Linux/i.test(ua) ? "linux" : "other";
-
-    var src = (params.get("src") || "").trim().toLowerCase();
-    if (!src && document.referrer) {
-      try {
-        var h = new URL(document.referrer).hostname.replace(/^www\./, "");
-        if (h && h !== location.hostname) src = h.split(".")[0];
-      } catch (e) {}
-    }
-    src = src || "direct";
-
-    function currentLang() {
-      return (document.documentElement.lang || navigator.language || "en").toLowerCase();
-    }
-
-    function ping(payload) {
-      fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        keepalive: true
-      }).catch(function () {});
-    }
-
-    function sendVisit() {
-      ping({ project: PROJECT, type: "visit", src: src, device: device, lang: currentLang() });
-    }
-    if (document.readyState === "complete") { sendVisit(); }
-    else { window.addEventListener("load", sendVisit, { once: true }); }
-  })();
-  </script>
+  <script src="visitCounter.js" defer></script>
 </body>
 </html>
